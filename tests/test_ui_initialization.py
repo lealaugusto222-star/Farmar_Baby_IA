@@ -5,6 +5,7 @@ import customtkinter as ctk
 from cadastro import TelaCadastro
 from dashboard import TelaDashboard
 from dashboard_profissional import TelaDashboardProfissional
+from config_database import DatabaseConnectionError
 from login import TelaLogin
 from main import App
 from ui_components import IconEntry, PasswordField
@@ -13,6 +14,15 @@ from ui_components import IconEntry, PasswordField
 class RepositorioGestanteSimulado:
     def __init__(self):
         self.medicoes = []
+        self.diarios = []
+        self.feedbacks = []
+        self.tarefas = [{
+            "id_tarefa": 14,
+            "id_usuario": 7,
+            "descricao": "Agendar consulta pré-natal",
+            "prazo": None,
+            "concluida": False,
+        }]
         self.gestacao = {
             "id": 18,
             "data_provavel_parto": date(2027, 1, 31),
@@ -35,6 +45,56 @@ class RepositorioGestanteSimulado:
     def listar_vacinas_gestante(self, usuario_id):
         assert usuario_id == 7
         return []
+
+    def listar_registros_diario(self, usuario_id):
+        assert usuario_id == 7
+        return [
+            {
+                **diario,
+                "id_diario": indice,
+                "id_usuario": usuario_id,
+                "sintomas": [
+                    {"id": sintoma_id, "nome": "Náuseas", "categoria": "Comum"}
+                    for sintoma_id in diario["sintomas"]
+                ],
+            }
+            for indice, diario in enumerate(self.diarios, start=1)
+        ]
+
+    def listar_sintomas(self):
+        return [{"id_sintoma": 1, "nome": "Náuseas", "categoria": "Comum"}]
+
+    def listar_tarefas_gestante(self, usuario_id):
+        assert usuario_id == 7
+        return [tarefa.copy() for tarefa in self.tarefas]
+
+    def listar_orientacoes_gestante(self, usuario_id):
+        assert usuario_id == 7
+        return []
+
+    def listar_conteudos_educativos(self, trimestre=None):
+        return [{
+            "id_conteudo": 3,
+            "titulo": "Cuidado no pré-natal",
+            "resumo": "Material educativo.",
+            "trimestre_alvo": trimestre,
+            "fonte": None,
+        }]
+
+    def salvar_registro_diario(self, **valores):
+        self.diarios.append(valores)
+        return len(self.diarios)
+
+    def alternar_tarefa_gestante(self, usuario_id, tarefa_id):
+        assert usuario_id == 7
+        tarefa = next(
+            item for item in self.tarefas if item["id_tarefa"] == tarefa_id
+        )
+        tarefa["concluida"] = not tarefa["concluida"]
+        return tarefa.copy()
+
+    def registrar_feedback_conteudo(self, usuario_id, conteudo_id, util):
+        self.feedbacks.append((usuario_id, conteudo_id, util))
 
     def registrar_sinais_vitais(self, **valores):
         self.medicoes.append({
@@ -62,6 +122,7 @@ class RepositorioProfissionalSimulado:
             "observacoes": None,
         }]
         self.agendamentos = []
+        self.orientacoes_enviadas = []
         self.paciente = {
             "id": 7,
             "nome": "Ana Souza",
@@ -98,6 +159,23 @@ class RepositorioProfissionalSimulado:
     def listar_alertas_profissional(self, profissional_id):
         assert profissional_id == 9
         return []
+
+    def obter_resumo_gestantes_profissional(self, profissional_id):
+        assert profissional_id == 9
+        return [{
+            "id_usuario": 7,
+            "nome": "Ana Souza",
+            "trimestre": 2,
+            "sintoma": "Náuseas",
+            "frequencia": 2,
+        }]
+
+    def listar_orientacoes_gestante(self, gestante_id):
+        assert gestante_id == 7
+        return []
+
+    def salvar_orientacao_profissional(self, gestante_id, profissional_id, texto):
+        self.orientacoes_enviadas.append((gestante_id, profissional_id, texto))
 
     def listar_locais(self):
         return [self.local.copy()]
@@ -245,6 +323,18 @@ def test_screens_and_ui_components_initialize_and_destroy(monkeypatch):
         assert tela_gestante.sidebar.buttons["inicio"].cget("text") == "Início"
         assert tela_gestante.sidebar.nome_label.cget("text") == "Ana Souza"
         assert tela_gestante.sidebar.perfil_label.cget("text") == "Gestante"
+        assert tela_gestante.sidebar.cget("width") == 270
+        assert "Histórico de pressão arterial" in textos_inicio
+        assert any("Frequência cardíaca" in texto for texto in textos_inicio)
+        assert any("Pressão arterial" in texto for texto in textos_inicio)
+        assert any(
+            widget.cget("text") == "Reprocessar dados"
+            for widget in _widgets_de_tipo(
+                tela_gestante.painel_conteudo,
+                ctk.CTkButton,
+            )
+        )
+        assert tela_gestante.painel_conteudo.winfo_children()
         assert tela_gestante.btn_sair.winfo_exists()
         assert tela_gestante.sidebar.winfo_children()
         tela_gestante.mudar_aba("caderneta")
@@ -265,9 +355,41 @@ def test_screens_and_ui_components_initialize_and_destroy(monkeypatch):
         )
         tela_gestante.voltar_caderneta()
         janela.update_idletasks()
+        tela_gestante.mudar_aba("diario")
+        janela.update_idletasks()
+        assert tela_gestante.campo_horas_sono.winfo_exists()
+        assert tela_gestante.campo_observacoes_diario.winfo_exists()
+        tela_gestante.mudar_aba("evolucao")
+        janela.update_idletasks()
+        assert any(
+            "Insights" == texto
+            for texto in _textos_rotulados(tela_gestante.painel_conteudo)
+        )
+        tela_gestante.mudar_aba("orientacoes")
+        janela.update_idletasks()
+        assert any(
+            "Minhas tarefas" == texto
+            for texto in _textos_rotulados(tela_gestante.painel_conteudo)
+        )
+        tela_gestante.mudar_aba("conteudos")
+        janela.update_idletasks()
+        assert any(
+            "Nenhum conteúdo educativo está disponível no momento." == texto
+            for texto in _textos_rotulados(tela_gestante.painel_conteudo)
+        )
         tela_gestante.mudar_aba("ia")
         janela.update_idletasks()
         assert tela_gestante.caixa_chat.winfo_exists()
+        assert tela_gestante.campo_texto.cget("height") == 46
+        botao_envio = next(
+            botao
+            for botao in _widgets_de_tipo(
+                tela_gestante.painel_conteudo,
+                ctk.CTkButton,
+            )
+            if botao.cget("text") == "Enviar"
+        )
+        assert botao_envio.cget("height") == 46
         tela_gestante.enviar_mensagem("É normal sentir cólicas?")
         texto_chat = tela_gestante.caixa_chat.get("1.0", "end")
         assert "Você" in texto_chat
@@ -311,6 +433,16 @@ def test_screens_and_ui_components_initialize_and_destroy(monkeypatch):
         janela.update_idletasks()
         tela_profissional.mudar_aba("pacientes")
         janela.update_idletasks()
+        tela_profissional.mudar_aba("coletivo")
+        janela.update_idletasks()
+        assert any(
+            "Total de gestantes vinculadas" == texto
+            for texto in _textos_rotulados(tela_profissional.painel_conteudo)
+        )
+        assert any(
+            "Ranking de sintomas registrados" == texto
+            for texto in _textos_rotulados(tela_profissional.painel_conteudo)
+        )
         tela_profissional.container_geral.destroy()
     finally:
         for callback in janela.tk.call("after", "info"):
@@ -322,11 +454,11 @@ def test_interactive_dashboards_use_repository_and_destroy_windows(monkeypatch):
     repositorio_gestante = RepositorioGestanteSimulado()
     repositorio_profissional = RepositorioProfissionalSimulado()
     monkeypatch.setattr(
-        "dashboard.RepositorioClinico",
+        "dashboard.RepositorioEngajamento",
         lambda: repositorio_gestante,
     )
     monkeypatch.setattr(
-        "dashboard_profissional.RepositorioClinico",
+        "dashboard_profissional.RepositorioEngajamento",
         lambda: repositorio_profissional,
     )
     janela = App()
@@ -376,6 +508,50 @@ def test_interactive_dashboards_use_repository_and_destroy_windows(monkeypatch):
         janela.update_idletasks()
         assert not formulario_medicao.winfo_exists()
         assert repositorio_gestante.medicoes[-1]["bpm"] == 78
+        alertas_urgentes = []
+        tela_gestante.abrir_alerta_critico = alertas_urgentes.append
+        tela_gestante.mudar_aba("diario")
+        tela_gestante.campo_observacoes_diario.insert(
+            "1.0",
+            "Estou com sangramento vaginal.",
+        )
+        tela_gestante.campos_sintomas[1][0].set(True)
+        tela_gestante.salvar_registro_diario()
+        assert repositorio_gestante.diarios[-1]["alerta_critico_acionado"]
+        assert repositorio_gestante.diarios[-1]["sintomas"] == [1]
+        assert alertas_urgentes
+        assert "atendimento médico de urgência" in alertas_urgentes[0]
+        tela_gestante.mudar_aba("evolucao")
+        janela.update_idletasks()
+        assert any(
+            texto == "Insights"
+            for texto in _textos_rotulados(tela_gestante.painel_conteudo)
+        )
+        tela_gestante.mudar_aba("orientacoes")
+        janela.update_idletasks()
+        tarefa = next(
+            widget
+            for widget in _widgets_de_tipo(
+                tela_gestante.painel_conteudo,
+                ctk.CTkCheckBox,
+            )
+            if widget.cget("text") == "Agendar consulta pré-natal"
+        )
+        tarefa.toggle()
+        assert repositorio_gestante.tarefas[0]["concluida"]
+        tela_gestante.mudar_aba("conteudos")
+        janela.update_idletasks()
+        feedback = next(
+            widget
+            for widget in _widgets_de_tipo(
+                tela_gestante.painel_conteudo,
+                ctk.CTkButton,
+            )
+            if widget.cget("text") == "Útil: Sim"
+        )
+        monkeypatch.setattr("dashboard.messagebox.showinfo", lambda *_args, **_kwargs: None)
+        feedback.invoke()
+        assert repositorio_gestante.feedbacks == [(7, 3, True)]
         tela_gestante.container_geral.destroy()
 
         tela_profissional = TelaDashboardProfissional(
@@ -392,7 +568,27 @@ def test_interactive_dashboards_use_repository_and_destroy_windows(monkeypatch):
         detalhes = tela_profissional.abrir_detalhes_paciente(paciente)
         janela.update_idletasks()
         assert detalhes.winfo_exists()
+        assert tela_profissional.campo_orientacao_paciente.winfo_exists()
+        tela_profissional.campo_orientacao_paciente.insert(
+            "1.0",
+            "Mantenha os retornos do pré-natal.",
+        )
+        botao_orientacao = next(
+            botao
+            for botao in _widgets_de_tipo(detalhes, ctk.CTkButton)
+            if botao.cget("text") == "Enviar orientação"
+        )
+        botao_orientacao.invoke()
+        assert repositorio_profissional.orientacoes_enviadas == [
+            (7, 9, "Mantenha os retornos do pré-natal.")
+        ]
         detalhes.destroy()
+
+        tela_profissional.mudar_aba("coletivo")
+        janela.update_idletasks()
+        textos_coletivos = _textos_rotulados(tela_profissional.painel_conteudo)
+        assert "Total de gestantes vinculadas" in textos_coletivos
+        assert "Ranking de sintomas registrados" in textos_coletivos
 
         tela_profissional.mudar_aba("agenda")
         janela.update_idletasks()
@@ -434,6 +630,40 @@ def test_interactive_dashboards_use_repository_and_destroy_windows(monkeypatch):
         janela.update_idletasks()
         assert tela_profissional.prioridade_selecionada == "Alta"
         tela_profissional.container_geral.destroy()
+    finally:
+        for callback in janela.tk.call("after", "info"):
+            janela.after_cancel(callback)
+        janela.destroy()
+
+
+def test_gestante_dashboard_opens_when_engagement_database_is_unavailable(
+    monkeypatch,
+):
+    repositorio = RepositorioGestanteSimulado()
+
+    def falhar_catalogo():
+        raise DatabaseConnectionError("MySQL indisponível")
+
+    repositorio.listar_sintomas = falhar_catalogo
+    monkeypatch.setattr(
+        "dashboard.RepositorioEngajamento",
+        lambda: repositorio,
+    )
+    janela = App()
+    janela.withdraw()
+    try:
+        janela.limpar_janela()
+        tela = TelaDashboard(
+            janela,
+            {"nome": "Ana Souza", "id": 7, "tipo": "gestante"},
+        )
+        assert tela.sidebar.winfo_exists()
+        assert tela.erro_engajamento
+        tela.mudar_aba("diario")
+        janela.update_idletasks()
+        assert tela.campo_observacoes_diario.winfo_exists()
+        assert tela.painel_conteudo.winfo_children()
+        tela.container_geral.destroy()
     finally:
         for callback in janela.tk.call("after", "info"):
             janela.after_cancel(callback)

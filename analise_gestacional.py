@@ -15,7 +15,6 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 import matplotlib.dates as mdates
-import matplotlib.pyplot as plt
 import pandas as pd
 from matplotlib.figure import Figure
 
@@ -286,7 +285,8 @@ def grafico_evolucao_semanal_sono(registros: Any) -> Figure:
     """Cria uma Figure de linha com a média semanal de horas de sono."""
     metricas = calcular_metricas_gestante(registros)
     sono = metricas["media_semanal_sono"]
-    figura, eixo = plt.subplots(figsize=(8, 4), constrained_layout=True)
+    figura = Figure(figsize=(8, 4), constrained_layout=True)
+    eixo = figura.subplots()
     if sono.empty:
         eixo.text(0.5, 0.5, "Sem registros de sono", ha="center", va="center", transform=eixo.transAxes)
     else:
@@ -303,7 +303,8 @@ def grafico_sintomas_mais_frequentes(registros: Any, limite: int = 8) -> Figure:
     if isinstance(limite, bool) or not isinstance(limite, int) or limite < 1:
         raise ValueError("limite deve ser um inteiro positivo.")
     sintomas = calcular_metricas_gestante(registros)["frequencia_sintomas"].head(limite)
-    figura, eixo = plt.subplots(figsize=(8, 4), constrained_layout=True)
+    figura = Figure(figsize=(8, 4), constrained_layout=True)
+    eixo = figura.subplots()
     if sintomas.empty:
         eixo.text(0.5, 0.5, "Sem sintomas registrados", ha="center", va="center", transform=eixo.transAxes)
     else:
@@ -350,7 +351,8 @@ def grafico_distribuicao_por_trimestre(gestantes: Any) -> Figure:
     contagens = pd.Series(trimestres, dtype="string").value_counts().reindex(
         ["1º trimestre", "2º trimestre", "3º trimestre"], fill_value=0
     )
-    figura, eixo = plt.subplots(figsize=(6, 5), constrained_layout=True)
+    figura = Figure(figsize=(6, 5), constrained_layout=True)
+    eixo = figura.subplots()
     valores = contagens[contagens > 0]
     if valores.empty:
         eixo.text(0.5, 0.5, "Sem dados de trimestre", ha="center", va="center", transform=eixo.transAxes)

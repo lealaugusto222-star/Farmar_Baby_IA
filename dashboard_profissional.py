@@ -1,12 +1,16 @@
 import logging
+from collections import Counter
 from datetime import date, datetime
 
 import customtkinter as ctk
 from tkinter import messagebox
 import mysql.connector
+from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 
+from analise_gestacional import grafico_distribuicao_por_trimestre
 from config_database import DatabaseConnectionError
-from repositorio_clinico import ErroPersistenciaClinica, RepositorioClinico
+from repositorio_clinico import ErroPersistenciaClinica
+from repositorio_engajamento import RepositorioEngajamento
 from ui_components import IconEntry, Sidebar, aplicar_mascara_digitos
 
 
@@ -32,12 +36,14 @@ class TelaDashboardProfissional:
         self.master = master
         self.usuario = usuario
         self.prioridade_selecionada = "Todas"
-        self.repositorio = RepositorioClinico()
+        self.repositorio = RepositorioEngajamento()
         self.PACIENTES = []
         self.consultas = []
         self.alertas = []
         self.locais = []
+        self.resumo_coletivo = []
         self.erro_dados = None
+        self.erro_coletivo = None
         self.carregar_dados_mysql()
         self.preparar_pacientes()
 
@@ -55,6 +61,12 @@ class TelaDashboardProfissional:
             else "Profissional"
         )
         itens_menu = (
+            (
+                "coletivo",
+                "Painel Coletivo",
+                "users",
+                lambda: self.mudar_aba("coletivo"),
+            ),
             (
                 "pacientes",
                 "Pacientes",
@@ -86,6 +98,7 @@ class TelaDashboardProfissional:
         self.sidebar.pack(side="left", fill="y")
         self.menu_lateral = self.sidebar
         self.btn_pacientes = self.sidebar.buttons["pacientes"]
+        self.btn_coletivo = self.sidebar.buttons["coletivo"]
         self.btn_alertas = self.sidebar.buttons["alertas"]
         self.btn_agenda = self.sidebar.buttons["agenda"]
         self.btn_sair = self.sidebar.btn_sair
@@ -146,6 +159,26 @@ class TelaDashboardProfissional:
             self.consultas = []
             self.alertas = []
             self.locais = []
+        try:
+            self.resumo_coletivo = (
+                self.repositorio.obter_resumo_gestantes_profissional(
+                    profissional_id
+                )
+            )
+            self.erro_coletivo = None
+        except (DatabaseConnectionError, mysql.connector.Error) as erro:
+            self.logger.error(
+                "Falha ao carregar painel coletivo: tipo=%s mysql_errno=%s "
+                "sqlstate=%s",
+                type(erro).__name__,
+                getattr(erro, "errno", None),
+                getattr(erro, "sqlstate", None),
+            )
+            self.resumo_coletivo = []
+            self.erro_coletivo = (
+                "Não foi possível carregar os dados coletivos do MySQL. "
+                "Verifique a conexão e tente novamente."
+            )
 
     @staticmethod
     def formatar_data(data_iso):
@@ -228,6 +261,8 @@ class TelaDashboardProfissional:
 
         if nome_aba == "pacientes":
             self.carregar_pacientes()
+        elif nome_aba == "coletivo":
+            self.carregar_painel_coletivo()
         elif nome_aba == "alertas":
             self.carregar_alertas()
         elif nome_aba == "agenda":
@@ -282,6 +317,98 @@ class TelaDashboardProfissional:
             padx=25,
             pady=(0, 12),
         )
+
+    def carregar_painel_coletivo(self):
+        self.titulo_aba(
+            "Painel Gerencial Coletivo",
+            "Visão agregada das gestantes vinculadas à sua conta profissional.",
+        )
+        total_gestantes = len({
+            linha["id_usuario"] for linha in self.resumo_coletivo
+        })
+        if self.erro_coletivo:
+            ctk.CTkLabel(
+                self.painel_conteudo,
+                text=self.erro_coletivo,
+                fg_color="#fff8ed",
+                text_color="#805b13",
+                corner_radius=8,
+                wraplength=850,
+                padx=12,
+                pady=9,
+            ).pack(fill="x", padx=25, pady=(0, 12))
+
+        resumo = self.criar_card(self.painel_conteudo)
+        resumo.pack(fill="x", padx=25, pady=(0, 10))
+        ctk.CTkLabel(
+            resumo,
+            text=str(total_gestantes),
+            font=("Arial", 28, "bold"),
+            text_color=self.COR_TITULO,
+        ).pack(pady=(10, 0))
+        ctk.CTkLabel(
+            resumo,
+            text="Total de gestantes vinculadas",
+            font=("Arial", 11),
+            text_color=self.COR_TEXTO,
+        ).pack(pady=(0, 10))
+
+        corpo = ctk.CTkScrollableFrame(
+            self.painel_conteudo,
+            fg_color="transparent",
+            scrollbar_button_color="#e6c4d1",
+            scrollbar_button_hover_color=self.COR_ATIVO,
+        )
+        corpo.pack(fill="both", expand=True, padx=20, pady=(0, 15))
+
+        card_grafico = self.criar_card(corpo)
+        card_grafico.pack(fill="x", pady=5)
+        dados_trimestre = [
+            {
+                "id_usuario": linha["id_usuario"],
+                "trimestre": linha.get("trimestre"),
+            }
+            for linha in self.resumo_coletivo
+        ]
+        figura = grafico_distribuicao_por_trimestre(dados_trimestre)
+        canvas = FigureCanvasTkAgg(figura, master=card_grafico)
+        canvas.draw()
+        canvas.get_tk_widget().pack(fill="both", expand=True, padx=8, pady=8)
+
+        ranking = Counter()
+        for linha in self.resumo_coletivo:
+            sintoma = linha.get("sintoma")
+            if sintoma:
+                ranking[sintoma] += int(linha.get("frequencia") or 0)
+        card_ranking = self.criar_card(corpo)
+        card_ranking.pack(fill="x", pady=5)
+        ctk.CTkLabel(
+            card_ranking,
+            text="Ranking de sintomas registrados",
+            font=("Arial", 14, "bold"),
+            text_color=self.COR_TITULO,
+            anchor="w",
+        ).pack(fill="x", padx=15, pady=(12, 5))
+        if ranking:
+            for posicao, (sintoma, frequencia) in enumerate(
+                ranking.most_common(10),
+                start=1,
+            ):
+                ctk.CTkLabel(
+                    card_ranking,
+                    text=f"{posicao}. {sintoma} — {frequencia} registro(s)",
+                    font=("Arial", 11),
+                    text_color=self.COR_TEXTO,
+                    anchor="w",
+                ).pack(fill="x", padx=16, pady=3)
+        else:
+            ctk.CTkLabel(
+                card_ranking,
+                text="Nenhum sintoma registrado no diário das pacientes vinculadas.",
+                font=("Arial", 11),
+                text_color=self.COR_TEXTO,
+                anchor="w",
+            ).pack(fill="x", padx=16, pady=(2, 12))
 
     def criar_card(self, pai):
         return ctk.CTkFrame(
@@ -505,7 +632,7 @@ class TelaDashboardProfissional:
         janela = ctk.CTkToplevel(self.master)
         janela.title(f"Detalhes — {paciente.get('nome', 'Paciente')}")
         largura = max(360, min(620, janela.winfo_screenwidth() - 40))
-        altura = max(420, min(600, janela.winfo_screenheight() - 70))
+        altura = max(500, min(720, janela.winfo_screenheight() - 70))
         janela.geometry(f"{largura}x{altura}")
         janela.minsize(min(largura, 380), min(altura, 420))
         janela.transient(self.master)
@@ -587,6 +714,119 @@ class TelaDashboardProfissional:
             anchor="w",
             justify="left",
             wraplength=max(largura - 64, 280),
+        ).pack(fill="x", padx=12, pady=(0, 14))
+
+        ctk.CTkLabel(
+            detalhes,
+            text="Orientações personalizadas",
+            font=("Segoe UI", 13, "bold"),
+            text_color=self.COR_TITULO,
+            anchor="w",
+        ).pack(fill="x", padx=12, pady=(8, 4))
+        lista_orientacoes = ctk.CTkFrame(detalhes, fg_color="transparent")
+        lista_orientacoes.pack(fill="x", padx=12)
+
+        def atualizar_orientacoes():
+            for componente in lista_orientacoes.winfo_children():
+                componente.destroy()
+            try:
+                orientacoes = self.repositorio.listar_orientacoes_gestante(
+                    paciente["id"]
+                )
+            except (DatabaseConnectionError, mysql.connector.Error) as erro:
+                self.logger.error(
+                    "Falha ao carregar orientações da paciente: tipo=%s "
+                    "mysql_errno=%s sqlstate=%s",
+                    type(erro).__name__,
+                    getattr(erro, "errno", None),
+                    getattr(erro, "sqlstate", None),
+                )
+                mensagem = "Não foi possível carregar as orientações agora."
+            else:
+                mensagem = None
+                if not orientacoes:
+                    mensagem = "Nenhuma orientação personalizada enviada."
+                for orientacao in orientacoes:
+                    ctk.CTkLabel(
+                        lista_orientacoes,
+                        text=(
+                            f'{self.formatar_data_hora(orientacao.get("criado_em"))}'
+                            f' • {orientacao.get("texto", "")}'
+                        ),
+                        font=("Segoe UI", 11),
+                        text_color=self.COR_TEXTO,
+                        anchor="w",
+                        justify="left",
+                        wraplength=max(largura - 80, 260),
+                    ).pack(fill="x", pady=4)
+            if mensagem:
+                ctk.CTkLabel(
+                    lista_orientacoes,
+                    text=mensagem,
+                    font=("Segoe UI", 11),
+                    text_color=self.COR_TEXTO,
+                    anchor="w",
+                ).pack(fill="x", pady=4)
+
+        atualizar_orientacoes()
+        campo_orientacao = ctk.CTkTextbox(
+            detalhes,
+            height=90,
+            fg_color=self.COR_CARD,
+            border_color=self.COR_BORDA,
+            border_width=1,
+            corner_radius=10,
+        )
+        campo_orientacao.pack(fill="x", padx=12, pady=(8, 6))
+        self.campo_orientacao_paciente = campo_orientacao
+
+        def enviar_orientacao():
+            texto = campo_orientacao.get("1.0", "end").strip()
+            profissional_id = self.id_profissional()
+            if profissional_id is None:
+                messagebox.showerror(
+                    "Conta profissional necessária",
+                    "Entre em uma conta profissional para enviar orientações.",
+                    parent=janela,
+                )
+                return
+            try:
+                self.repositorio.salvar_orientacao_profissional(
+                    paciente["id"],
+                    profissional_id,
+                    texto,
+                )
+            except ErroPersistenciaClinica as erro:
+                messagebox.showerror(
+                    "Falha ao enviar orientação",
+                    str(erro),
+                    parent=janela,
+                )
+                return
+            except (DatabaseConnectionError, mysql.connector.Error) as erro:
+                self.logger.error(
+                    "Falha ao salvar orientação profissional: tipo=%s "
+                    "mysql_errno=%s sqlstate=%s",
+                    type(erro).__name__,
+                    getattr(erro, "errno", None),
+                    getattr(erro, "sqlstate", None),
+                )
+                messagebox.showerror(
+                    "Falha ao enviar orientação",
+                    "Não foi possível salvar a orientação no MySQL. Tente novamente.",
+                    parent=janela,
+                )
+                return
+            campo_orientacao.delete("1.0", "end")
+            atualizar_orientacoes()
+
+        ctk.CTkButton(
+            detalhes,
+            text="Enviar orientação",
+            height=38,
+            fg_color=self.COR_ATIVO,
+            hover_color="#a94e70",
+            command=enviar_orientacao,
         ).pack(fill="x", padx=12, pady=(0, 14))
         return janela
 

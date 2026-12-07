@@ -5,9 +5,18 @@ from tkinter import messagebox
 
 import customtkinter as ctk
 import mysql.connector
+from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 
+from analise_gestacional import (
+    calcular_metricas_gestante,
+    gerar_insights_textuais,
+    grafico_evolucao_semanal_sono,
+    grafico_sintomas_mais_frequentes,
+    verificar_alerta_critico,
+)
 from config_database import DatabaseConnectionError
-from repositorio_clinico import ErroPersistenciaClinica, RepositorioClinico
+from repositorio_clinico import ErroPersistenciaClinica
+from repositorio_engajamento import RepositorioEngajamento
 from ui_components import Sidebar
 
 
@@ -142,12 +151,18 @@ class TelaDashboard:
     def __init__(self, master, usuario=None):
         self.master = master
         self.usuario = usuario
-        self.repositorio = RepositorioClinico()
+        self.repositorio = RepositorioEngajamento()
         self.gestacao = None
         self.registros_clinicos = []
         self.consultas = []
         self.vacinas = []
+        self.registros_diario = []
+        self.sintomas_disponiveis = []
+        self.tarefas_gestante = []
+        self.orientacoes_profissionais = []
+        self.conteudos_educativos = []
         self.erro_dados = None
+        self.erro_engajamento = None
         self.carregar_dados_clinicos()
 
         self.container_geral = ctk.CTkFrame(
@@ -177,6 +192,10 @@ class TelaDashboard:
                 "heartbeat",
                 lambda: self.mudar_aba("monitoramento"),
             ),
+            ("diario", "Diário Gestacional", "calendar", lambda: self.mudar_aba("diario")),
+            ("evolucao", "Minha Evolução", "heartbeat", lambda: self.mudar_aba("evolucao")),
+            ("orientacoes", "Checklist e Orientações", "calendar-check", lambda: self.mudar_aba("orientacoes")),
+            ("conteudos", "Conteúdos Educativos", "book", lambda: self.mudar_aba("conteudos")),
         )
         self.sidebar = Sidebar(
             self.container_geral,
@@ -184,6 +203,7 @@ class TelaDashboard:
             perfil="Gestante",
             itens=itens_menu,
             comando_sair=self.master.abrir_login,
+            largura=270,
         )
         self.sidebar.pack(side="left", fill="y")
         self.menu_lateral = self.sidebar
@@ -191,6 +211,10 @@ class TelaDashboard:
         self.btn_caderneta = self.sidebar.buttons["caderneta"]
         self.btn_ia = self.sidebar.buttons["ia"]
         self.btn_monitoramento = self.sidebar.buttons["monitoramento"]
+        self.btn_diario = self.sidebar.buttons["diario"]
+        self.btn_evolucao = self.sidebar.buttons["evolucao"]
+        self.btn_orientacoes = self.sidebar.buttons["orientacoes"]
+        self.btn_conteudos = self.sidebar.buttons["conteudos"]
         self.btn_sair = self.sidebar.btn_sair
 
         self.painel_conteudo = ctk.CTkFrame(
@@ -208,7 +232,7 @@ class TelaDashboard:
             self.painel_conteudo,
             fg_color="transparent",
         )
-        cabecalho.pack(fill="x", padx=30, pady=(24, 16))
+        cabecalho.pack(fill="x", padx=30, pady=(18, 10))
         ctk.CTkLabel(
             cabecalho,
             text=titulo,
@@ -273,6 +297,61 @@ class TelaDashboard:
             self.registros_clinicos = []
             self.consultas = []
             self.vacinas = []
+        self.carregar_dados_engajamento(usuario_id)
+
+    def carregar_dados_engajamento(self, usuario_id=None):
+        """Carrega diário e engajamento sem bloquear as telas clínicas."""
+        usuario_id = usuario_id or self.id_usuario()
+        if usuario_id is None:
+            return
+        try:
+            self.registros_diario = self.repositorio.listar_registros_diario(
+                usuario_id
+            )
+            self.sintomas_disponiveis = self.repositorio.listar_sintomas()
+            self.tarefas_gestante = self.repositorio.listar_tarefas_gestante(
+                usuario_id
+            )
+            self.orientacoes_profissionais = (
+                self.repositorio.listar_orientacoes_gestante(usuario_id)
+            )
+            trimestre = self.obter_trimestre_gestacional()
+            self.conteudos_educativos = (
+                self.repositorio.listar_conteudos_educativos(trimestre)
+            )
+            self.erro_engajamento = None
+        except (DatabaseConnectionError, mysql.connector.Error, ErroPersistenciaClinica) as erro:
+            self.logger.error(
+                "Falha ao carregar engajamento gestacional: tipo=%s mysql_errno=%s "
+                "sqlstate=%s",
+                type(erro).__name__,
+                getattr(erro, "errno", None),
+                getattr(erro, "sqlstate", None),
+            )
+            self.erro_engajamento = (
+                "Não foi possível carregar o diário e os recursos de engajamento. "
+                "Verifique a conexão e tente novamente."
+            )
+            self.registros_diario = []
+            self.sintomas_disponiveis = []
+            self.tarefas_gestante = []
+            self.orientacoes_profissionais = []
+            self.conteudos_educativos = []
+
+    def obter_trimestre_gestacional(self):
+        """Deriva o trimestre da data provável do parto cadastrada."""
+        if not self.gestacao or not self.gestacao.get("data_provavel_parto"):
+            return None
+        parto = self.gestacao["data_provavel_parto"]
+        if isinstance(parto, datetime):
+            parto = parto.date()
+        if not isinstance(parto, date):
+            try:
+                parto = datetime.strptime(str(parto)[:10], "%Y-%m-%d").date()
+            except ValueError:
+                return None
+        semana = (280 - (parto - date.today()).days) // 7
+        return 1 if semana <= 13 else 2 if semana <= 27 else 3
 
     def criar_botao_menu(self, texto, nome_aba):
         """Mantém compatibilidade com chamadas antigas de criação de navegação."""
@@ -296,6 +375,14 @@ class TelaDashboard:
             self.carregar_assistente_ia()
         elif nome_aba == "monitoramento":
             self.carregar_monitoramento()
+        elif nome_aba == "diario":
+            self.carregar_diario()
+        elif nome_aba == "evolucao":
+            self.carregar_evolucao()
+        elif nome_aba == "orientacoes":
+            self.carregar_checklist_orientacoes()
+        elif nome_aba == "conteudos":
+            self.carregar_conteudos_educativos()
 
     def saudacao(self):
         """Mostra o primeiro nome da gestante logada (ou "Mamãe" no acesso de teste)"""
@@ -348,6 +435,11 @@ class TelaDashboard:
             "Um espaço para acompanhar sua jornada com mais tranquilidade.",
         )
 
+        self.criar_resumo_sinais_vitais(
+            altura_grafico=170,
+            expandir_grafico=False,
+        )
+
         self.mostrar_aviso_demonstracao()
 
         acao = ctk.CTkFrame(
@@ -363,8 +455,23 @@ class TelaDashboard:
         ).pack(side="left", anchor="center")
         ctk.CTkButton(
             acao,
+            text="Reprocessar dados",
+            width=170,
+            height=44,
+            corner_radius=10,
+            fg_color=self.CORES["superficie"],
+            hover_color=self.CORES["rosa_claro"],
+            border_width=1,
+            border_color=self.CORES["rosa_borda"],
+            text_color=self.CORES["rosa_escuro"],
+            font=("Segoe UI", 11, "bold"),
+            command=self.reprocessar_dados,
+        ).pack(side="right", padx=(8, 0))
+        ctk.CTkButton(
+            acao,
             text="＋ Registrar medição",
-            height=36,
+            width=190,
+            height=44,
             corner_radius=10,
             fg_color=self.CORES["rosa"],
             hover_color=self.CORES["rosa_escuro"],
@@ -379,7 +486,7 @@ class TelaDashboard:
             border_width=1,
             corner_radius=18,
         )
-        card_progresso.pack(fill="x", padx=30, pady=(0, 14))
+        card_progresso.pack(fill="x", padx=30, pady=(0, 10))
 
         data_parto = (
             self.gestacao.get("data_provavel_parto")
@@ -395,7 +502,7 @@ class TelaDashboard:
             card_progresso,
             fg_color="transparent",
         )
-        topo_progresso.pack(fill="x", padx=20, pady=(15, 0))
+        topo_progresso.pack(fill="x", padx=20, pady=(10, 0))
         ctk.CTkLabel(
             topo_progresso,
             text=(
@@ -433,7 +540,7 @@ class TelaDashboard:
             font=("Segoe UI", 10),
             text_color=self.CORES["texto_sutil"],
             anchor="w",
-        ).pack(fill="x", padx=20, pady=(0, 15))
+        ).pack(fill="x", padx=20, pady=(0, 10))
 
         registro_atual = (
         self.registros_clinicos[-1]
@@ -456,7 +563,7 @@ class TelaDashboard:
         default=None,
         )
         linha_cards = ctk.CTkFrame(self.painel_conteudo, fg_color="transparent")
-        linha_cards.pack(fill="x", padx=25, pady=(0, 14))
+        linha_cards.pack(fill="x", padx=25, pady=(0, 10))
         for coluna in range(3):
             linha_cards.columnconfigure(coluna, weight=1)
         largura_resumo_card = max(
@@ -572,6 +679,11 @@ class TelaDashboard:
             )
         botoes_perguntas.columnconfigure(0, weight=1)
         botoes_perguntas.columnconfigure(1, weight=1)
+
+    def reprocessar_dados(self):
+        """Recarrega os dados reais do MySQL e redesenha a tela atual."""
+        self.carregar_dados_clinicos()
+        self.mudar_aba("inicio")
 
     @staticmethod
     def formatar_data(data_iso):
@@ -1161,7 +1273,7 @@ class TelaDashboard:
             border_width=1,
             corner_radius=14,
         )
-        barra_envio.pack(fill="x", padx=30, pady=(10, 22))
+        barra_envio.pack(fill="x", padx=30, pady=(8, 12))
 
         self.campo_texto = ctk.CTkEntry(
             barra_envio,
@@ -1169,30 +1281,30 @@ class TelaDashboard:
             fg_color="#fbf9fb",
             border_color="#f0e5ea",
             corner_radius=10,
-            height=38,
-            font=("Segoe UI", 11),
+            height=46,
+            font=("Segoe UI", 12),
         )
         self.campo_texto.pack(
             side="left",
             fill="x",
             expand=True,
             padx=(12, 8),
-            pady=10,
+            pady=8,
         )
         self.campo_texto.bind("<Return>", lambda event: self.enviar_mensagem())
 
         btn_enviar = ctk.CTkButton(
             barra_envio,
             text="Enviar",
-            width=88,
-            height=38,
+            width=104,
+            height=46,
             corner_radius=10,
             fg_color=self.CORES["rosa"],
             hover_color=self.CORES["rosa_escuro"],
-            font=("Segoe UI", 11, "bold"),
+            font=("Segoe UI", 12, "bold"),
             command=self.enviar_mensagem,
         )
-        btn_enviar.pack(side="right", padx=(0, 12), pady=10)
+        btn_enviar.pack(side="right", padx=(0, 12), pady=8)
 
     def gerar_resposta(self, mensagem):
         """Procura uma palavra-chave na mensagem e devolve a resposta pronta"""
@@ -1238,7 +1350,7 @@ class TelaDashboard:
     # --- ABA 3: MONITORAMENTO DE SINAIS VITAIS ---
     def criar_bloco_vital(self, pai, linha, coluna, titulo, valor, estado):
         """Cria um cartão de medição com título, valor e contexto."""
-        colunas = 4 if self.master.winfo_width() >= 1500 else 2
+        colunas = 4 if self.master.winfo_width() >= 1200 else 2
         largura_texto = max(
             min(self.largura_conteudo(44) // colunas - 30, 250),
             120,
@@ -1273,25 +1385,24 @@ class TelaDashboard:
             wraplength=largura_texto,
         ).pack(anchor="w", padx=14, pady=(2, 12))
 
-    def carregar_monitoramento(self):
-        registro = self.registros_clinicos[-1] if self.registros_clinicos else None
-        self.criar_cabecalho_pagina(
-            "Monitoramento",
-            (
-                "Sinais vitais registrados manualmente e armazenados no MySQL."
-                if registro
-                else "Os cartões e o histórico serão preenchidos após o primeiro "
-                "registro real."
-            ),
+    def criar_resumo_sinais_vitais(
+        self,
+        altura_grafico=150,
+        expandir_grafico=True,
+    ):
+        """Reutiliza os indicadores e o gráfico existentes em uma página."""
+        registro = (
+            self.registros_clinicos[-1]
+            if self.registros_clinicos
+            else None
         )
-        self.mostrar_aviso_demonstracao()
 
         painel_grid = ctk.CTkFrame(
             self.painel_conteudo,
             fg_color="transparent",
         )
         painel_grid.pack(fill="x", padx=22)
-        colunas = 4 if self.master.winfo_width() >= 1500 else 2
+        colunas = 4 if self.master.winfo_width() >= 1200 else 2
         for coluna in range(colunas):
             painel_grid.columnconfigure(coluna, weight=1)
 
@@ -1343,7 +1454,12 @@ class TelaDashboard:
             border_width=1,
             corner_radius=16,
         )
-        card_grafico.pack(fill="both", expand=True, padx=30, pady=(8, 20))
+        card_grafico.pack(
+            fill="both" if expandir_grafico else "x",
+            expand=expandir_grafico,
+            padx=30,
+            pady=(8, 20),
+        )
         ctk.CTkLabel(
             card_grafico,
             text="Histórico de pressão arterial",
@@ -1353,10 +1469,8 @@ class TelaDashboard:
         ).pack(fill="x", padx=17, pady=(13, 0))
         ctk.CTkLabel(
             card_grafico,
-            text=(
-                "Pressões sistólica e diastólica dos últimos registros reais."
-            ),
-            font=("Segoe UI", 10),
+            text="Pressões sistólica e diastólica dos últimos registros reais.",
+            font=("Segoe UI", 11),
             text_color=self.CORES["texto_sutil"],
             anchor="w",
         ).pack(fill="x", padx=17, pady=(2, 0))
@@ -1365,7 +1479,7 @@ class TelaDashboard:
             card_grafico,
             bg=self.CORES["superficie"],
             highlightthickness=0,
-            height=150,
+            height=altura_grafico,
         )
         canvas.pack(fill="both", expand=True, padx=12, pady=(4, 12))
         historico = self.registros_clinicos[-7:]
@@ -1373,6 +1487,551 @@ class TelaDashboard:
             "<Configure>",
             lambda event: self.desenhar_grafico(canvas, historico),
         )
+
+    def carregar_monitoramento(self):
+        registro = self.registros_clinicos[-1] if self.registros_clinicos else None
+        self.criar_cabecalho_pagina(
+            "Monitoramento",
+            (
+                "Sinais vitais registrados manualmente e armazenados no MySQL."
+                if registro
+                else "Os cartões e o histórico serão preenchidos após o primeiro "
+                "registro real."
+            ),
+        )
+        self.mostrar_aviso_demonstracao()
+        self.criar_resumo_sinais_vitais(
+            altura_grafico=150,
+            expandir_grafico=True,
+        )
+
+    def mostrar_erro_engajamento(self, pai=None):
+        if self.erro_engajamento:
+            ctk.CTkLabel(
+                pai or self.painel_conteudo,
+                text=self.erro_engajamento,
+                fg_color="#fff8ed",
+                text_color="#805b13",
+                corner_radius=10,
+                font=("Segoe UI", 11),
+                wraplength=self.largura_conteudo(70),
+                justify="left",
+            ).pack(fill="x", padx=25, pady=(0, 10), ipady=8, ipadx=10)
+
+    def registros_para_analise(self):
+        """Adapta o formato do banco ao contrato do módulo de análise."""
+        return [
+            {
+                **registro,
+                "registrado_em": registro.get("data_registro"),
+                "sintomas": [
+                    sintoma.get("nome", "")
+                    for sintoma in registro.get("sintomas", [])
+                ],
+            }
+            for registro in self.registros_diario
+        ]
+
+    def obter_semana_gestacional(self):
+        if not self.gestacao or not self.gestacao.get("data_provavel_parto"):
+            return None
+        parto = self.gestacao["data_provavel_parto"]
+        if isinstance(parto, datetime):
+            parto = parto.date()
+        if not isinstance(parto, date):
+            try:
+                parto = datetime.strptime(str(parto)[:10], "%Y-%m-%d").date()
+            except ValueError:
+                return None
+        semana = (280 - (parto - date.today()).days) // 7
+        return semana if 1 <= semana <= 42 else None
+
+    def carregar_diario(self):
+        self.criar_cabecalho_pagina(
+            "Diário Gestacional",
+            "Registre como você está se sentindo. Em caso de sinal grave, procure atendimento imediatamente.",
+        )
+        self.mostrar_erro_engajamento()
+        formulario = ctk.CTkScrollableFrame(
+            self.painel_conteudo,
+            fg_color=self.CORES["superficie"],
+            border_color=self.CORES["rosa_borda"],
+            border_width=1,
+            corner_radius=15,
+        )
+        formulario.pack(fill="both", expand=True, padx=30, pady=(0, 18))
+        ctk.CTkLabel(
+            formulario,
+            text="Como foi seu dia?",
+            font=("Segoe UI", 15, "bold"),
+            text_color=self.CORES["texto"],
+            anchor="w",
+        ).pack(fill="x", padx=18, pady=(15, 5))
+
+        ctk.CTkLabel(
+            formulario,
+            text="Horas de sono",
+            font=("Segoe UI", 11, "bold"),
+            text_color=self.CORES["texto"],
+            anchor="w",
+        ).pack(fill="x", padx=18, pady=(8, 3))
+        self.campo_horas_sono = ctk.CTkEntry(
+            formulario,
+            placeholder_text="Ex.: 7,5",
+            height=38,
+            border_color=self.CORES["rosa_borda"],
+        )
+        self.campo_horas_sono.pack(fill="x", padx=18)
+
+        escolhas = (
+            ("Humor", "campo_humor", ("Selecione", "Muito bom", "Bom", "Regular", "Baixo")),
+            ("Disposição", "campo_disposicao", ("Selecione", "Alta", "Moderada", "Baixa")),
+        )
+        for rotulo, atributo, opcoes in escolhas:
+            ctk.CTkLabel(
+                formulario,
+                text=rotulo,
+                font=("Segoe UI", 11, "bold"),
+                text_color=self.CORES["texto"],
+                anchor="w",
+            ).pack(fill="x", padx=18, pady=(10, 3))
+            seletor = ctk.CTkOptionMenu(
+                formulario,
+                values=list(opcoes),
+                fg_color=self.CORES["rosa"],
+                button_color=self.CORES["rosa_escuro"],
+                height=36,
+            )
+            seletor.set("Selecione")
+            seletor.pack(fill="x", padx=18)
+            setattr(self, atributo, seletor)
+
+        ctk.CTkLabel(
+            formulario,
+            text="Sintomas",
+            font=("Segoe UI", 11, "bold"),
+            text_color=self.CORES["texto"],
+            anchor="w",
+        ).pack(fill="x", padx=18, pady=(12, 3))
+        self.campos_sintomas = {}
+        if self.sintomas_disponiveis:
+            caixa_sintomas = ctk.CTkFrame(formulario, fg_color="transparent")
+            caixa_sintomas.pack(fill="x", padx=12)
+            for indice, sintoma in enumerate(self.sintomas_disponiveis):
+                variavel = ctk.BooleanVar(value=False)
+                caixa = ctk.CTkCheckBox(
+                    caixa_sintomas,
+                    text=sintoma["nome"],
+                    variable=variavel,
+                    fg_color=self.CORES["rosa"],
+                    hover_color=self.CORES["rosa_escuro"],
+                    text_color=self.CORES["texto"],
+                )
+                caixa.grid(
+                    row=indice // 2,
+                    column=indice % 2,
+                    sticky="w",
+                    padx=8,
+                    pady=5,
+                )
+                self.campos_sintomas[sintoma["id_sintoma"]] = (
+                    variavel,
+                    sintoma["nome"],
+                )
+            caixa_sintomas.columnconfigure(0, weight=1)
+            caixa_sintomas.columnconfigure(1, weight=1)
+        else:
+            ctk.CTkLabel(
+                formulario,
+                text="Nenhum sintoma cadastrado no catálogo.",
+                text_color=self.CORES["texto_sutil"],
+                anchor="w",
+            ).pack(fill="x", padx=18, pady=4)
+
+        ctk.CTkLabel(
+            formulario,
+            text="Observações",
+            font=("Segoe UI", 11, "bold"),
+            text_color=self.CORES["texto"],
+            anchor="w",
+        ).pack(fill="x", padx=18, pady=(10, 3))
+        self.campo_observacoes_diario = ctk.CTkTextbox(
+            formulario,
+            height=90,
+            fg_color="#fbf9fb",
+            border_color=self.CORES["rosa_borda"],
+            border_width=1,
+            corner_radius=10,
+        )
+        self.campo_observacoes_diario.pack(fill="x", padx=18)
+        ctk.CTkButton(
+            formulario,
+            text="Salvar registro do diário",
+            height=40,
+            fg_color=self.CORES["rosa"],
+            hover_color=self.CORES["rosa_escuro"],
+            command=self.salvar_registro_diario,
+        ).pack(fill="x", padx=18, pady=16)
+
+    def salvar_registro_diario(self):
+        usuario_id = self.id_usuario()
+        if usuario_id is None:
+            messagebox.showerror(
+                "Conta necessária",
+                "Entre em uma conta de gestante para registrar o diário.",
+                parent=self.master,
+            )
+            return
+        try:
+            horas_texto = self.campo_horas_sono.get().strip().replace(",", ".")
+            horas = float(horas_texto) if horas_texto else None
+            humor = self.campo_humor.get()
+            disposicao = self.campo_disposicao.get()
+            humor = None if humor == "Selecione" else humor
+            disposicao = None if disposicao == "Selecione" else disposicao
+            sintomas = [
+                (sintoma_id, nome)
+                for sintoma_id, (variavel, nome) in self.campos_sintomas.items()
+                if variavel.get()
+            ]
+            observacoes = self.campo_observacoes_diario.get("1.0", "end").strip()
+            alerta = verificar_alerta_critico(
+                [observacoes, *(nome for _, nome in sintomas)]
+            )
+            semana = self.obter_semana_gestacional()
+            self.repositorio.salvar_registro_diario(
+                usuario_id=usuario_id,
+                data_registro=datetime.now().replace(microsecond=0),
+                semana_gestacional=semana,
+                horas_sono=horas,
+                humor=humor,
+                disposicao=disposicao,
+                observacoes=observacoes or None,
+                alerta_critico_acionado=alerta is not None,
+                sintomas=[sintoma_id for sintoma_id, _ in sintomas],
+            )
+        except (ValueError, ErroPersistenciaClinica) as erro:
+            messagebox.showerror("Dados inválidos", str(erro), parent=self.master)
+            return
+        except (DatabaseConnectionError, mysql.connector.Error) as erro:
+            self.logger.error(
+                "Falha ao salvar diário gestacional: tipo=%s mysql_errno=%s "
+                "sqlstate=%s",
+                type(erro).__name__,
+                getattr(erro, "errno", None),
+                getattr(erro, "sqlstate", None),
+            )
+            messagebox.showerror(
+                "Falha ao salvar",
+                "Não foi possível salvar o diário no MySQL. Tente novamente.",
+                parent=self.master,
+            )
+            return
+
+        self.carregar_dados_engajamento(usuario_id)
+        if alerta:
+            self.abrir_alerta_critico(alerta)
+        else:
+            messagebox.showinfo(
+                "Diário salvo",
+                "Seu registro foi salvo.",
+                parent=self.master,
+            )
+        self.mudar_aba("diario")
+
+    def abrir_alerta_critico(self, mensagem):
+        janela = ctk.CTkToplevel(self.master)
+        janela.title("Atenção urgente")
+        janela.geometry("440x250")
+        janela.transient(self.master)
+        janela.grab_set()
+        janela.configure(fg_color="#fff8ed")
+        ctk.CTkLabel(
+            janela,
+            text="Procure atendimento agora",
+            font=("Segoe UI", 18, "bold"),
+            text_color="#9b2c2c",
+        ).pack(fill="x", padx=22, pady=(22, 10))
+        ctk.CTkLabel(
+            janela,
+            text=mensagem,
+            font=("Segoe UI", 12),
+            text_color=self.CORES["texto"],
+            justify="left",
+            wraplength=390,
+        ).pack(fill="both", expand=True, padx=22, pady=5)
+        ctk.CTkButton(
+            janela,
+            text="Entendi",
+            fg_color=self.CORES["rosa"],
+            hover_color=self.CORES["rosa_escuro"],
+            command=janela.destroy,
+        ).pack(fill="x", padx=22, pady=(5, 18))
+        return janela
+
+    def carregar_evolucao(self):
+        self.criar_cabecalho_pagina(
+            "Minha Evolução",
+            "Resumos informativos do seu diário; não substituem a avaliação da equipe de saúde.",
+        )
+        self.mostrar_erro_engajamento()
+        registros = self.registros_para_analise()
+        metricas = calcular_metricas_gestante(registros)
+        lista = ctk.CTkScrollableFrame(
+            self.painel_conteudo,
+            fg_color="transparent",
+            scrollbar_button_color="#e6c4d1",
+            scrollbar_button_hover_color=self.CORES["rosa"],
+        )
+        lista.pack(fill="both", expand=True, padx=20, pady=(0, 16))
+        card_insights = ctk.CTkFrame(
+            lista,
+            fg_color=self.CORES["superficie"],
+            border_color=self.CORES["rosa_borda"],
+            border_width=1,
+            corner_radius=15,
+        )
+        card_insights.pack(fill="x", padx=5, pady=5)
+        ctk.CTkLabel(
+            card_insights,
+            text="Insights",
+            font=("Segoe UI", 14, "bold"),
+            text_color=self.CORES["texto"],
+            anchor="w",
+        ).pack(fill="x", padx=14, pady=(12, 4))
+        for insight in gerar_insights_textuais(metricas, consultas=self.consultas):
+            ctk.CTkLabel(
+                card_insights,
+                text=f"• {insight}",
+                font=("Segoe UI", 11),
+                text_color=self.CORES["texto_sutil"],
+                anchor="w",
+                justify="left",
+                wraplength=self.largura_conteudo(90),
+            ).pack(fill="x", padx=15, pady=4)
+        for figura in (
+            grafico_evolucao_semanal_sono(registros),
+            grafico_sintomas_mais_frequentes(registros),
+        ):
+            card = ctk.CTkFrame(
+                lista,
+                fg_color=self.CORES["superficie"],
+                border_color=self.CORES["rosa_borda"],
+                border_width=1,
+                corner_radius=15,
+            )
+            card.pack(fill="x", padx=5, pady=5)
+            canvas = FigureCanvasTkAgg(figura, master=card)
+            canvas.draw()
+            canvas.get_tk_widget().pack(fill="both", expand=True, padx=8, pady=8)
+
+    def carregar_checklist_orientacoes(self):
+        self.criar_cabecalho_pagina(
+            "Checklist e Orientações",
+            "Acompanhe suas tarefas e consulte as orientações enviadas pela equipe profissional.",
+        )
+        self.mostrar_erro_engajamento()
+        lista = ctk.CTkScrollableFrame(
+            self.painel_conteudo,
+            fg_color="transparent",
+            scrollbar_button_color="#e6c4d1",
+            scrollbar_button_hover_color=self.CORES["rosa"],
+        )
+        lista.pack(fill="both", expand=True, padx=25, pady=(0, 16))
+        tarefas = ctk.CTkFrame(
+            lista,
+            fg_color=self.CORES["superficie"],
+            border_color=self.CORES["rosa_borda"],
+            border_width=1,
+            corner_radius=15,
+        )
+        tarefas.pack(fill="x", pady=5)
+        ctk.CTkLabel(
+            tarefas,
+            text="Minhas tarefas",
+            font=("Segoe UI", 14, "bold"),
+            text_color=self.CORES["texto"],
+            anchor="w",
+        ).pack(fill="x", padx=14, pady=(12, 5))
+        if not self.tarefas_gestante:
+            ctk.CTkLabel(
+                tarefas,
+                text="Nenhuma tarefa cadastrada.",
+                text_color=self.CORES["texto_sutil"],
+                anchor="w",
+            ).pack(fill="x", padx=14, pady=(0, 12))
+        for tarefa in self.tarefas_gestante:
+            ctk.CTkCheckBox(
+                tarefas,
+                text=tarefa["descricao"],
+                onvalue=True,
+                offvalue=False,
+                variable=ctk.BooleanVar(value=bool(tarefa["concluida"])),
+                command=lambda tarefa_id=tarefa["id_tarefa"]: self.alternar_tarefa_gestante(tarefa_id),
+                fg_color=self.CORES["rosa"],
+                hover_color=self.CORES["rosa_escuro"],
+                text_color=self.CORES["texto"],
+            ).pack(fill="x", padx=14, pady=5)
+
+        orientacoes = ctk.CTkFrame(
+            lista,
+            fg_color=self.CORES["superficie"],
+            border_color=self.CORES["rosa_borda"],
+            border_width=1,
+            corner_radius=15,
+        )
+        orientacoes.pack(fill="x", pady=5)
+        ctk.CTkLabel(
+            orientacoes,
+            text="Orientações do profissional",
+            font=("Segoe UI", 14, "bold"),
+            text_color=self.CORES["texto"],
+            anchor="w",
+        ).pack(fill="x", padx=14, pady=(12, 5))
+        if not self.orientacoes_profissionais:
+            ctk.CTkLabel(
+                orientacoes,
+                text="Nenhuma orientação personalizada recebida.",
+                text_color=self.CORES["texto_sutil"],
+                anchor="w",
+            ).pack(fill="x", padx=14, pady=(0, 12))
+        for orientacao in self.orientacoes_profissionais:
+            ctk.CTkLabel(
+                orientacoes,
+                text=(
+                    f'{orientacao.get("profissional") or "Equipe de pré-natal"}'
+                    f' • {self.formatar_data(orientacao.get("criado_em"))}\n'
+                    f'{orientacao.get("texto", "")}'
+                ),
+                font=("Segoe UI", 11),
+                text_color=self.CORES["texto"],
+                anchor="w",
+                justify="left",
+                wraplength=self.largura_conteudo(80),
+            ).pack(fill="x", padx=14, pady=(4, 10))
+
+    def alternar_tarefa_gestante(self, tarefa_id):
+        usuario_id = self.id_usuario()
+        try:
+            self.repositorio.alternar_tarefa_gestante(usuario_id, tarefa_id)
+            self.tarefas_gestante = self.repositorio.listar_tarefas_gestante(
+                usuario_id
+            )
+            self.mudar_aba("orientacoes")
+        except ErroPersistenciaClinica as erro:
+            messagebox.showerror("Falha ao atualizar tarefa", str(erro), parent=self.master)
+        except (DatabaseConnectionError, mysql.connector.Error) as erro:
+            self.logger.error(
+                "Falha ao atualizar tarefa gestacional: tipo=%s mysql_errno=%s "
+                "sqlstate=%s",
+                type(erro).__name__,
+                getattr(erro, "errno", None),
+                getattr(erro, "sqlstate", None),
+            )
+            messagebox.showerror(
+                "Falha ao atualizar tarefa",
+                "Não foi possível atualizar a tarefa no MySQL. Tente novamente.",
+                parent=self.master,
+            )
+
+    def carregar_conteudos_educativos(self):
+        self.criar_cabecalho_pagina(
+            "Conteúdos Educativos",
+            "Materiais informativos gerais para apoiar sua jornada; não substituem aconselhamento profissional.",
+        )
+        self.mostrar_erro_engajamento()
+        lista = ctk.CTkScrollableFrame(
+            self.painel_conteudo,
+            fg_color="transparent",
+            scrollbar_button_color="#e6c4d1",
+            scrollbar_button_hover_color=self.CORES["rosa"],
+        )
+        lista.pack(fill="both", expand=True, padx=25, pady=(0, 16))
+        if not self.conteudos_educativos:
+            ctk.CTkLabel(
+                lista,
+                text="Nenhum conteúdo educativo está disponível no momento.",
+                text_color=self.CORES["texto_sutil"],
+            ).pack(pady=18)
+        for conteudo in self.conteudos_educativos:
+            card = ctk.CTkFrame(
+                lista,
+                fg_color=self.CORES["superficie"],
+                border_color=self.CORES["rosa_borda"],
+                border_width=1,
+                corner_radius=15,
+            )
+            card.pack(fill="x", pady=5)
+            ctk.CTkLabel(
+                card,
+                text=conteudo["titulo"],
+                font=("Segoe UI", 13, "bold"),
+                text_color=self.CORES["texto"],
+                anchor="w",
+            ).pack(fill="x", padx=14, pady=(12, 4))
+            ctk.CTkLabel(
+                card,
+                text=conteudo["resumo"],
+                font=("Segoe UI", 11),
+                text_color=self.CORES["texto_sutil"],
+                anchor="w",
+                justify="left",
+                wraplength=self.largura_conteudo(90),
+            ).pack(fill="x", padx=14, pady=(0, 5))
+            if conteudo.get("fonte"):
+                ctk.CTkLabel(
+                    card,
+                    text=f'Fonte: {conteudo["fonte"]}',
+                    font=("Segoe UI", 9),
+                    text_color=self.CORES["texto_sutil"],
+                    anchor="w",
+                    wraplength=self.largura_conteudo(90),
+                ).pack(fill="x", padx=14, pady=(0, 5))
+            botoes = ctk.CTkFrame(card, fg_color="transparent")
+            botoes.pack(fill="x", padx=10, pady=(2, 12))
+            for util, rotulo in ((True, "Útil: Sim"), (False, "Útil: Não")):
+                ctk.CTkButton(
+                    botoes,
+                    text=rotulo,
+                    height=32,
+                    fg_color=self.CORES["rosa_claro"],
+                    hover_color="#f8e1e9",
+                    text_color=self.CORES["rosa_escuro"],
+                    command=lambda item=conteudo, voto=util: self.registrar_feedback_conteudo(item, voto),
+                ).pack(side="left", expand=True, fill="x", padx=4)
+
+    def registrar_feedback_conteudo(self, conteudo, util):
+        usuario_id = self.id_usuario()
+        if usuario_id is None:
+            messagebox.showerror(
+                "Conta necessária",
+                "Entre em uma conta de gestante para enviar feedback.",
+                parent=self.master,
+            )
+            return
+        try:
+            self.repositorio.registrar_feedback_conteudo(
+                usuario_id,
+                conteudo["id_conteudo"],
+                util,
+            )
+        except ErroPersistenciaClinica as erro:
+            messagebox.showerror("Falha ao enviar feedback", str(erro), parent=self.master)
+        except (DatabaseConnectionError, mysql.connector.Error) as erro:
+            self.logger.error(
+                "Falha ao salvar feedback educativo: tipo=%s mysql_errno=%s "
+                "sqlstate=%s",
+                type(erro).__name__,
+                getattr(erro, "errno", None),
+                getattr(erro, "sqlstate", None),
+            )
+            messagebox.showerror(
+                "Falha ao enviar feedback",
+                "Não foi possível salvar seu feedback no MySQL. Tente novamente.",
+                parent=self.master,
+            )
+        else:
+            messagebox.showinfo("Feedback enviado", "Obrigado por avaliar o conteúdo.", parent=self.master)
 
     def desenhar_grafico(self, canvas, historico):
         """Desenha as curvas reais de pressão sistólica e diastólica."""
