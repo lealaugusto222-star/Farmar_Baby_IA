@@ -6,7 +6,6 @@ from tkinter import messagebox
 import mysql.connector
 
 from config_database import DatabaseConnectionError
-from dados_sqlite import carregar_painel_profissional_sqlite
 from repositorio_clinico import ErroPersistenciaClinica, RepositorioClinico
 from ui_components import IconEntry, Sidebar, aplicar_mascara_digitos
 import theme
@@ -125,17 +124,18 @@ class TelaDashboardProfissional:
             self.locais = self.repositorio.listar_locais()
             self.erro_dados = None
         except (DatabaseConnectionError, mysql.connector.Error) as erro:
-            self.logger.warning(
-                "MySQL indisponível (%s); carregando dados locais do SQLite.",
+            self.logger.error(
+                "Falha ao carregar dados profissionais do MySQL: tipo=%s",
                 type(erro).__name__,
             )
-            (
-                self.PACIENTES,
-                self.consultas,
-                self.alertas,
-                self.locais,
-            ) = carregar_painel_profissional_sqlite()
-            self.erro_dados = None
+            self.PACIENTES = []
+            self.consultas = []
+            self.alertas = []
+            self.locais = []
+            self.erro_dados = (
+                "Não foi possível carregar os dados profissionais do MySQL. "
+                "Verifique a conexão e tente novamente."
+            )
 
     @staticmethod
     def formatar_data(data_iso):
