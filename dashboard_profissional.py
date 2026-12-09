@@ -6,23 +6,23 @@ from tkinter import messagebox
 import mysql.connector
 
 from config_database import DatabaseConnectionError
-from dados_sqlite import carregar_painel_profissional_sqlite
 from repositorio_clinico import ErroPersistenciaClinica, RepositorioClinico
 from ui_components import IconEntry, Sidebar, aplicar_mascara_digitos
+import theme
 
 
 class TelaDashboardProfissional:
     logger = logging.getLogger(__name__)
 
-    COR_MENU = "#fdf2f6"
+    COR_MENU = theme.SUPERFICIE
     COR_MENU_HOVER = "#fce7f0"
     COR_ATIVO = "#d7658a"
-    COR_TEXTO_MENU = "#624b57"
-    COR_FUNDO = "#f8fafc"
-    COR_CARD = "#ffffff"
-    COR_BORDA = "#e2e8f0"
-    COR_TITULO = "#1e3a5f"
-    COR_TEXTO = "#475569"
+    COR_TEXTO_MENU = theme.TEXTO_SECUNDARIO
+    COR_FUNDO = theme.FUNDO
+    COR_CARD = theme.SUPERFICIE
+    COR_BORDA = theme.BORDA
+    COR_TITULO = theme.TEXTO
+    COR_TEXTO = theme.TEXTO_SUTIL
     COR_ALERTA = "#c53030"
     COR_ALERTA_FUNDO = "#fff5f5"
     COR_OK = "#2f855a"
@@ -43,11 +43,7 @@ class TelaDashboardProfissional:
         self.preparar_pacientes()
 
         # Container principal
-        self.container_geral = ctk.CTkFrame(
-            self.master,
-            fg_color=self.COR_FUNDO,
-            corner_radius=0,
-        )
+        self.container_geral = theme.GradientFrame(self.master)
         self.container_geral.pack(fill="both", expand=True)
 
         nome_usuario = (
@@ -92,11 +88,7 @@ class TelaDashboardProfissional:
         self.btn_sair = self.sidebar.btn_sair
 
         # 2. PAINEL DE CONTEÚDO
-        self.painel_conteudo = ctk.CTkFrame(
-            self.container_geral,
-            fg_color=self.COR_FUNDO,
-            corner_radius=0,
-        )
+        self.painel_conteudo = theme.GradientFrame(self.container_geral)
         self.painel_conteudo.pack(
             side="right",
             fill="both",
@@ -132,17 +124,18 @@ class TelaDashboardProfissional:
             self.locais = self.repositorio.listar_locais()
             self.erro_dados = None
         except (DatabaseConnectionError, mysql.connector.Error) as erro:
-            self.logger.warning(
-                "MySQL indisponível (%s); carregando dados locais do SQLite.",
+            self.logger.error(
+                "Falha ao carregar dados profissionais do MySQL: tipo=%s",
                 type(erro).__name__,
             )
-            (
-                self.PACIENTES,
-                self.consultas,
-                self.alertas,
-                self.locais,
-            ) = carregar_painel_profissional_sqlite()
-            self.erro_dados = None
+            self.PACIENTES = []
+            self.consultas = []
+            self.alertas = []
+            self.locais = []
+            self.erro_dados = (
+                "Não foi possível carregar os dados profissionais do MySQL. "
+                "Verifique a conexão e tente novamente."
+            )
 
     @staticmethod
     def formatar_data(data_iso):
@@ -507,14 +500,18 @@ class TelaDashboardProfissional:
         janela.minsize(min(largura, 380), min(altura, 420))
         janela.transient(self.master)
         janela.grab_set()
+        theme.aplicar_fundo_degrade(janela)
 
         detalhes = ctk.CTkScrollableFrame(
             janela,
-            fg_color=self.COR_FUNDO,
+            fg_color=self.COR_CARD,
+            border_color=self.COR_BORDA,
+            border_width=1,
+            corner_radius=theme.RAIO_CARD,
             scrollbar_button_color="#e6c4d1",
             scrollbar_button_hover_color=self.COR_ATIVO,
         )
-        detalhes.pack(fill="both", expand=True, padx=14, pady=14)
+        detalhes.pack(fill="both", expand=True, padx=20, pady=20)
         ctk.CTkLabel(
             detalhes,
             text=paciente.get("nome", "Paciente"),

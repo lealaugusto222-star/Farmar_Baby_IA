@@ -99,6 +99,21 @@ Ela cria estruturas de controle de lotes e adiciona metadados de origem aos usu�
 
 Os painéis utilizam o repositório MySQL para os fluxos atualmente implementados. A configuração concreta do esquema no Aiven precisa corresponder às migrations e tabelas existentes no ambiente; a documentação e os testes locais não comprovam que migrations tenham sido aplicadas em uma instância remota.
 
+### Base SQL de demonstração
+
+`farmar_baby_demo.sql` cria e seleciona o banco separado `farmar_baby_demo`. Execute o script completo no MySQL Workbench para gerar a amostra: 98 gestações (33 no primeiro trimestre, 33 no segundo e 32 no terceiro), além de 19 mães no pós-parto e seus 19 bebês com idades distribuídas entre 1 e 30 dias. A amostra inclui consultas, diários, lembretes, conteúdos educativos, recursos de organizações e views para indicadores e orientações personalizadas.
+
+As informações geradas são fictícias e destinadas somente a demonstrações. Para consultar resultados:
+
+```sql
+SELECT * FROM v_indicadores_prenatal_demo;
+SELECT * FROM v_indicadores_neonatais_demo;
+SELECT * FROM v_orientacoes_personalizadas_demo;
+SELECT * FROM recursos_organizacoes_demo;
+```
+
+Endereços, contatos e disponibilidade de serviços locais devem ser confirmados com a rede municipal antes de qualquer uso real.
+
 ## Testes automatizados
 
 Com as dependências instaladas, execute a suíte a partir da raiz:
