@@ -113,6 +113,45 @@ Para conferir a separação por perfil:
   Acompanhamento Fetal, Medições Pré-natais e Orientações
   Personalizadas — e NÃO tem Diário, Tarefas nem Conteúdos.
 
+## Correção do Painel Gerencial Coletivo (10/12)
+
+**Causa raiz:** em `dashboard_profissional.py`, `self.resumo_coletivo`
+era inicializado como `[]` e **nunca era preenchido** —
+`carregar_dados_mysql()` só carregava PACIENTES, consultas, alertas
+e locais. Por isso `carregar_painel_coletivo()` sempre mostrava
+total 0 e o gráfico "Sem dados de trimestre". O seed sozinho não
+resolvia: os dados estavam no banco, mas ninguém os agregava.
+
+**O que mudou (só em `dashboard_profissional.py`):**
+- Novo `preparar_resumo_coletivo()`, chamado por
+  `carregar_dados_mysql()` depois de carregar os dados: uma linha
+  base por paciente vinculada (id_usuario, trimestre,
+  semana_gestacional) alimenta o total e o gráfico; uma linha por
+  sintoma registrado no diário da paciente (via
+  `repositorio_engajamento.listar_registros_diario`) alimenta o
+  ranking de sintomas.
+- Trimestre derivado da `data_provavel_concepcao` (semanas desde a
+  concepção; <14 = 1º, <28 = 2º, senão 3º); sem ela, da
+  `data_provavel_parto` (40 semanas menos o tempo restante). Sem
+  nenhuma das duas, o trimestre fica vazio e nada é inventado.
+- O gráfico recebe também a `semana_gestacional`, então ele mesmo
+  deriva o trimestre como redundância.
+- Se não houver gestante vinculada (seed não rodado), o painel
+  continua mostrando total 0 — mas agora com o aviso escrito na
+  tela ("Nenhuma gestante vinculada a esta conta. Rode o seed..."),
+  em vez de só o zero sem explicação. Pacientes, Alertas, Agenda e
+  o menu por perfil não foram alterados.
+
+**Como testar:** rode o seed primeiro (`python
+popular_banco_demo.py`), depois `git pull` na branch
+`telas-novas` e `python main.py`. Entre como profissional demo
+(`mariana.costa@farmarbaby.local` / `demo123`) e abra **Painel
+Coletivo**: total **5 gestantes vinculadas**; gráfico de rosca com
+2º trimestre 60% (3 gestantes: Ana 24 sem, Camila 16 sem, Eduarda
+20 sem) e 3º trimestre 40% (2 gestantes: Beatriz 32 sem, Daniela
+36 sem); ranking de sintomas com Náuseas no topo. Sem o seed, o
+painel continua 0 — por falta de vínculo, não por bug.
+
 ## Popular o banco demo (telas vazias? rode isto)
 
 Se as telas aparecem vazias — por exemplo, "Minha Evolução" com
@@ -188,3 +227,12 @@ ligação com o MySQL ser implementada.
   sem MySQL (sem `.env` no teste) e registraram a falha de conexão
   como já faziam antes, sem travar.
 - O app completo com MySQL real **não** foi testado aqui.
+- Correção do Painel Coletivo (10/12), smoke test com Xvfb e
+  dados simulados no formato de `listar_pacientes_profissional`:
+  cenário seed-like (5 pacientes, 24/32/16/36/20 semanas) → total
+  5, trimestres {2º: 3, 3º: 2}, rosca com 2 fatias, ranking com
+  Náuseas em 1º (4 registros); cenário com os 3 trimestres (8/16/
+  24/32/36 semanas) → rosca com 3 fatias; derivação só pela DPP →
+  2º trimestre/24 sem; sem datas → (None, None); cenário vazio →
+  total 0 com o aviso "Nenhuma gestante vinculada". O app completo
+  com MySQL real **não** foi testado aqui.
