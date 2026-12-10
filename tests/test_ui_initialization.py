@@ -3,6 +3,7 @@ from datetime import date, datetime, timedelta
 import customtkinter as ctk
 
 from cadastro import TelaCadastro
+from config_database import DatabaseConnectionError
 from dashboard import TelaDashboard
 from dashboard_profissional import TelaDashboardProfissional
 from config_database import DatabaseConnectionError
@@ -636,33 +637,33 @@ def test_interactive_dashboards_use_repository_and_destroy_windows(monkeypatch):
         janela.destroy()
 
 
-def test_gestante_dashboard_opens_when_engagement_database_is_unavailable(
-    monkeypatch,
-):
-    repositorio = RepositorioGestanteSimulado()
+def test_professional_dashboard_reports_mysql_failure_without_sqlite(monkeypatch):
+    class RepositorioIndisponivel:
+        def listar_pacientes_profissional(self, profissional_id):
+            del profissional_id
+            raise DatabaseConnectionError("conexão indisponível")
 
-    def falhar_catalogo():
-        raise DatabaseConnectionError("MySQL indisponível")
-
-    repositorio.listar_sintomas = falhar_catalogo
     monkeypatch.setattr(
-        "dashboard.RepositorioEngajamento",
-        lambda: repositorio,
+        "dashboard_profissional.RepositorioClinico",
+        RepositorioIndisponivel,
     )
     janela = App()
     janela.withdraw()
     try:
         janela.limpar_janela()
-        tela = TelaDashboard(
+        tela = TelaDashboardProfissional(
             janela,
-            {"nome": "Ana Souza", "id": 7, "tipo": "gestante"},
+            {"id": 9, "nome": "Profissional de teste", "tipo": "profissional"},
         )
-        assert tela.sidebar.winfo_exists()
-        assert tela.erro_engajamento
-        tela.mudar_aba("diario")
         janela.update_idletasks()
-        assert tela.campo_observacoes_diario.winfo_exists()
-        assert tela.painel_conteudo.winfo_children()
+
+        assert tela.erro_dados is not None
+        assert "MySQL" in tela.erro_dados
+        assert tela.PACIENTES == []
+        assert tela.consultas == []
+        assert tela.alertas == []
+        assert tela.locais == []
+        assert tela.erro_dados in _textos_rotulados(tela.painel_conteudo)
         tela.container_geral.destroy()
     finally:
         for callback in janela.tk.call("after", "info"):

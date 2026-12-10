@@ -1,5 +1,9 @@
 import customtkinter as ctk
 
+import theme
+
+theme.instalar_tema()
+
 
 class App(ctk.CTk):
     def __init__(self):
@@ -47,6 +51,7 @@ class App(ctk.CTk):
 
     def abrir_dashboard_profissional(self, usuario=None):
         self.limpar_janela()
+        
         # Painel exclusivo do médico/profissional de saúde
         from dashboard_profissional import TelaDashboardProfissional
         TelaDashboardProfissional(self, usuario)
