@@ -19,6 +19,41 @@
 | 9 | Indicadores e Análises | `indicadores` | gestantes, consultas, alertas + v_indicadores_prenatal_demo, v_indicadores_neonatais_demo |
 | 10 | Locais e Profissionais | `locais` | locais_atendimento, profissionais |
 
+## Distribuição por perfil (refatoração de 10/12)
+
+O item único "Telas novas" foi removido dos dois dashboards. Agora
+cada perfil tem os seus itens individuais no menu lateral, cada um
+abrindo direto a sua tela — e a janela de telas novas mostra SÓ as
+telas daquele perfil (uma chave inválida para o perfil cai na
+primeira tela permitida dele, nunca numa tela do outro perfil).
+
+| Tela | Chave | Gestante | Profissional |
+|---|---|---|---|
+| Diário Gestacional | `diario` | ✅ Diário Detalhado | — |
+| Tarefas e Checklist | `tarefas` | ✅ | — |
+| Orientações Personalizadas | `orientacoes` | ✅ | ✅ |
+| Exames Laboratoriais | `exames` | ✅ | ✅ |
+| Acompanhamento Fetal | `fetal` | ✅ | ✅ |
+| Medições Pré-natais | `medicoes` | ✅ | ✅ |
+| Conteúdos Educativos e Recursos | `conteudos` | ✅ Conteúdos e Recursos | — |
+| Indicadores e Análises | `indicadores` | — | ✅ |
+| Locais e Profissionais | `locais` | — | ✅ |
+| Pós-parto e Bebês | `posparto` | — | ✅ |
+
+7 telas por perfil (4 compartilhadas: orientações, exames, fetal,
+medições). "Pós-parto e Bebês" fica só no profissional: é uma visão
+de acompanhamento de várias mães/bebês, não da gestação atual da
+usuária logada.
+
+Decisão documentada: as seções já existentes da gestante — "Diário
+Gestacional", "Checklist e Orientações" e "Conteúdos Educativos" —
+continuam lendo o MySQL e NÃO foram substituídas pelas telas novas
+(dados fixos de demonstração). Trocar seria uma regressão: a
+gestante veria dados fictícios no lugar dos dados reais dela. Por
+isso as telas novas ganharam rótulos distintos no menu ("Diário
+Detalhado", "Tarefas e Checklist", "Orientações Personalizadas",
+"Conteúdos e Recursos") e as abas originais continuam no lugar.
+
 ## Arquivos
 
 - `telas_novas.py` — módulo novo: uma classe por tela nova
@@ -36,13 +71,19 @@
   para texto/tabela; este arquivo usa o backend Agg e por isso não é
   importado por `telas_novas.py`.
 - `main.py` — mudança mínima: guarda `usuario_atual`/`perfil_atual`,
-  adiciona `abrir_telas_novas(tela, usuario)` e
-  `voltar_para_dashboard()`. Nenhuma tela existente foi removida ou
-  reordenada.
-- `dashboard.py` — só o item de menu "Telas novas" no final da
-  Sidebar da gestante (abre o Diário Gestacional).
-- `dashboard_profissional.py` — só o item de menu "Telas novas" no
-  final da Sidebar do profissional (abre os Indicadores).
+  adiciona `abrir_telas_novas(tela, usuario)` (passa o perfil atual
+  para `TelaNovas`) e `voltar_para_dashboard()`. Nenhuma tela
+  existente foi removida ou reordenada.
+- `dashboard.py` — removido o item único "Telas novas"; no lugar,
+  7 itens individuais da gestante no final da Sidebar (Diário
+  Detalhado, Tarefas e Checklist, Orientações Personalizadas, Exames
+  Laboratoriais, Acompanhamento Fetal, Medições Pré-natais,
+  Conteúdos e Recursos), cada um abrindo direto a sua tela.
+- `dashboard_profissional.py` — removido o item único "Telas
+  novas"; no lugar, 7 itens individuais do profissional
+  (Indicadores e Análises, Locais e Profissionais, Pós-parto e
+  Bebês, Exames Laboratoriais, Acompanhamento Fetal, Medições
+  Pré-natais, Orientações Personalizadas).
 
 ## Como ver no PC
 
@@ -54,9 +95,23 @@ pip install -r requirements.txt
 python main.py
 ```
 
-Depois de entrar, clique em **Telas novas** no menu lateral
-(último item). Dentro da janela de telas novas, o menu lateral
-lista as 10 telas; o botão **Sair** volta para o dashboard de origem.
+Depois de entrar, o menu lateral já mostra os itens novos, cada um
+abrindo direto a sua tela — não existe mais o item único "Telas
+novas". Dentro da janela de telas novas, o menu lateral lista SÓ
+as telas daquele perfil; o botão **Sair** volta para o dashboard
+de origem.
+
+Para conferir a separação por perfil:
+- Entre como gestante demo (`demo@farmarbaby.local` / `demo123`):
+  o menu tem Diário Detalhado, Tarefas e Checklist, Orientações
+  Personalizadas, Exames Laboratoriais, Acompanhamento Fetal,
+  Medições Pré-natais e Conteúdos e Recursos — e NÃO tem
+  Indicadores, Locais e Profissionais nem Pós-parto e Bebês.
+- Entre como profissional demo (`mariana.costa@farmarbaby.local` /
+  `demo123`): o menu tem Indicadores e Análises, Locais e
+  Profissionais, Pós-parto e Bebês, Exames Laboratoriais,
+  Acompanhamento Fetal, Medições Pré-natais e Orientações
+  Personalizadas — e NÃO tem Diário, Tarefas nem Conteúdos.
 
 ## Popular o banco demo (telas vazias? rode isto)
 
@@ -123,4 +178,13 @@ ligação com o MySQL ser implementada.
 - `python -m py_compile` em todos os arquivos `.py` novos/alterados.
 - Smoke test de importação e abertura das 10 telas com display
   virtual (Xvfb), sem MySQL real.
+- Refatoração por perfil (10/12), smoke test com Xvfb: `TelaNovas`
+  da gestante mostra só as 7 telas dela (na ordem do menu) e a do
+  profissional só as 7 dele; chave de outro perfil cai na primeira
+  tela permitida (gestante → Diário, profissional → Indicadores);
+  `main.abrir_telas_novas` passa o perfil atual; os 7 botões novos
+  de cada dashboard chamam a tela certa; o item único "Telas novas"
+  não existe mais em nenhum dos dois menus. Os dashboards abriram
+  sem MySQL (sem `.env` no teste) e registraram a falha de conexão
+  como já faziam antes, sem travar.
 - O app completo com MySQL real **não** foi testado aqui.

@@ -567,22 +567,64 @@ TELAS = (
     ("indicadores", "Indicadores", "search", TelaIndicadoresAnalises),
     ("locais", "Locais e Profissionais", "home", TelaLocaisProfissionais),
 )
+# Distribuição das telas novas por perfil.
+#
+# Decisão (reclamação do usuário, 10/12): os dois perfis viam o mesmo
+# container com as 10 telas, mudando só a tela inicial. Agora cada perfil
+# vê SÓ as suas telas, cada uma com item próprio no menu do dashboard.
+# - Gestante: o que ela acompanha da própria gestação.
+# - Profissional: visão agregada/coletiva e acompanhamento de mães e
+#   bebês. "Pós-parto e Bebês" fica só no profissional por enquanto: é
+#   uma visão de acompanhamento de várias mães/bebês, não da gestação
+#   atual da usuária; não foi incluído na gestante.
+TELAS_POR_PERFIL = {
+    "gestante": (
+        "diario", "tarefas", "orientacoes", "exames", "fetal",
+        "medicoes", "conteudos",
+    ),
+    "profissional": (
+        "indicadores", "locais", "posparto", "exames", "fetal",
+        "medicoes", "orientacoes",
+    ),
+}
+
+
+def telas_do_perfil(perfil):
+    """Chaves das telas novas permitidas para o perfil, na ordem do menu."""
+    chaves = TELAS_POR_PERFIL.get(perfil or "gestante")
+    if not chaves:
+        chaves = TELAS_POR_PERFIL["gestante"]
+    return chaves
+
+
 _TELAS_POR_CHAVE = {chave: classe for chave, _, _, classe in TELAS}
+_TELAS_POR_CHAVE_ROTULO = {
+    chave: (rotulo, icone) for chave, rotulo, icone, _ in TELAS
+}
 
 
 class TelaNovas:
     """Janela das telas novas, no mesmo padrão dos dashboards.
 
-    Sidebar à esquerda com as 10 telas novas; o botão Sair volta
-    para o dashboard de origem (gestante ou profissional).
+    Sidebar à esquerda com SÓ as telas novas daquele perfil
+    (``perfil`` = "gestante" ou "profissional", ver TELAS_POR_PERFIL);
+    uma chave inválida para o perfil cai na primeira tela permitida
+    dele, nunca numa tela do outro perfil. O botão Sair volta para o
+    dashboard de origem (gestante ou profissional).
     """
 
     def __init__(self, master, tela_inicial="diario", usuario=None,
-                 voltar=None):
+                 voltar=None, perfil="gestante"):
         self.master = master
         self.usuario = usuario
         self.voltar = voltar or master.abrir_login
-        self.tela_atual = tela_inicial if tela_inicial in _TELAS_POR_CHAVE else "diario"
+        self.perfil = perfil if perfil in TELAS_POR_PERFIL else "gestante"
+        self.telas_permitidas = telas_do_perfil(self.perfil)
+        self.tela_atual = (
+            tela_inicial
+            if tela_inicial in self.telas_permitidas
+            else self.telas_permitidas[0]
+        )
 
         self.container_geral = theme.GradientFrame(self.master)
         self.container_geral.pack(fill="both", expand=True)
@@ -592,15 +634,21 @@ class TelaNovas:
             if isinstance(self.usuario, dict)
             else "Usuário"
         )
+        rotulo_perfil = (
+            "Gestante" if self.perfil == "gestante" else "Profissional"
+        )
         itens_menu = tuple(
-            (chave, rotulo, icone,
+            (chave, _TELAS_POR_CHAVE_ROTULO[chave][0],
+             _TELAS_POR_CHAVE_ROTULO[chave][1],
              (lambda c=chave: self.mudar_tela(c)))
-            for chave, rotulo, icone, _ in TELAS
+            # Na ordem de TELAS_POR_PERFIL, não na ordem de TELAS:
+            # no profissional, Indicadores abre primeiro e vem primeiro.
+            for chave in self.telas_permitidas
         )
         self.sidebar = Sidebar(
             self.container_geral,
             nome_usuario=nome_usuario,
-            perfil="Telas novas",
+            perfil=f"{rotulo_perfil} — Telas novas",
             itens=itens_menu,
             comando_sair=self.voltar,
             largura=270,
@@ -617,7 +665,9 @@ class TelaNovas:
             componente.destroy()
 
     def mudar_tela(self, chave):
-        self.tela_atual = chave if chave in _TELAS_POR_CHAVE else "diario"
+        if chave not in self.telas_permitidas:
+            chave = self.telas_permitidas[0]
+        self.tela_atual = chave
         self.limpar_painel()
         self.sidebar.set_active(self.tela_atual)
         corpo = ctk.CTkScrollableFrame(

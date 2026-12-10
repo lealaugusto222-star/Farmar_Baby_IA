@@ -193,11 +193,58 @@ class TelaDashboard:
             ("evolucao", "Minha Evolução", "heartbeat", lambda: self.mudar_aba("evolucao")),
             ("orientacoes", "Checklist e Orientações", "calendar-check", lambda: self.mudar_aba("orientacoes")),
             ("conteudos", "Conteúdos Educativos", "book", lambda: self.mudar_aba("conteudos")),
+            # Telas novas da gestante (branch telas-novas): cada item abre
+            # direto a sua tela, sem passar por um container único.
+            # Rótulos distintos das seções já existentes, que continuam
+            # lendo o MySQL e NÃO foram substituídas pelas telas demo:
+            # "Diário Gestacional" (aba diario) x "Diário Detalhado"
+            # (tela nova), "Checklist e Orientações" (aba orientacoes) x
+            # "Tarefas e Checklist" / "Orientações Personalizadas",
+            # "Conteúdos Educativos" (aba conteudos) x "Conteúdos e
+            # Recursos". Trocar as abas existentes pelas telas demo
+            # seria uma regressão: elas mostrariam dados fixos no lugar
+            # dos dados reais do banco.
             (
-                "telas-novas",
-                "Telas novas",
-                "book",
+                "nova-diario",
+                "Diário Detalhado",
+                "calendar",
                 lambda: self.master.abrir_telas_novas("diario", self.usuario),
+            ),
+            (
+                "nova-tarefas",
+                "Tarefas e Checklist",
+                "calendar-check",
+                lambda: self.master.abrir_telas_novas("tarefas", self.usuario),
+            ),
+            (
+                "nova-orientacoes",
+                "Orientações Personalizadas",
+                "comments",
+                lambda: self.master.abrir_telas_novas("orientacoes", self.usuario),
+            ),
+            (
+                "nova-exames",
+                "Exames Laboratoriais",
+                "book",
+                lambda: self.master.abrir_telas_novas("exames", self.usuario),
+            ),
+            (
+                "nova-fetal",
+                "Acompanhamento Fetal",
+                "heartbeat",
+                lambda: self.master.abrir_telas_novas("fetal", self.usuario),
+            ),
+            (
+                "nova-medicoes",
+                "Medições Pré-natais",
+                "eye",
+                lambda: self.master.abrir_telas_novas("medicoes", self.usuario),
+            ),
+            (
+                "nova-conteudos",
+                "Conteúdos e Recursos",
+                "book",
+                lambda: self.master.abrir_telas_novas("conteudos", self.usuario),
             ),
         )
         self.sidebar = Sidebar(
@@ -218,7 +265,13 @@ class TelaDashboard:
         self.btn_evolucao = self.sidebar.buttons["evolucao"]
         self.btn_orientacoes = self.sidebar.buttons["orientacoes"]
         self.btn_conteudos = self.sidebar.buttons["conteudos"]
-        self.btn_telas_novas = self.sidebar.buttons["telas-novas"]
+        self.btn_nova_diario = self.sidebar.buttons["nova-diario"]
+        self.btn_nova_tarefas = self.sidebar.buttons["nova-tarefas"]
+        self.btn_nova_orientacoes = self.sidebar.buttons["nova-orientacoes"]
+        self.btn_nova_exames = self.sidebar.buttons["nova-exames"]
+        self.btn_nova_fetal = self.sidebar.buttons["nova-fetal"]
+        self.btn_nova_medicoes = self.sidebar.buttons["nova-medicoes"]
+        self.btn_nova_conteudos = self.sidebar.buttons["nova-conteudos"]
         self.btn_sair = self.sidebar.btn_sair
 
         self.painel_conteudo = theme.GradientFrame(self.container_geral)

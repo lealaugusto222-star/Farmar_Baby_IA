@@ -82,12 +82,64 @@ class TelaDashboardProfissional:
                 "calendar-check",
                 lambda: self.mudar_aba("agenda"),
             ),
+            # Telas novas do profissional (branch telas-novas): cada item
+            # abre direto a sua tela, sem passar por um container único.
+            # Só as telas do perfil profissional (ver
+            # telas_novas.TELAS_POR_PERFIL).
             (
-                "telas-novas",
-                "Telas novas",
-                "book",
+                "nova-indicadores",
+                "Indicadores e Análises",
+                "search",
                 lambda: self.master.abrir_telas_novas(
                     "indicadores", self.usuario
+                ),
+            ),
+            (
+                "nova-locais",
+                "Locais e Profissionais",
+                "home",
+                lambda: self.master.abrir_telas_novas(
+                    "locais", self.usuario
+                ),
+            ),
+            (
+                "nova-posparto",
+                "Pós-parto e Bebês",
+                "users",
+                lambda: self.master.abrir_telas_novas(
+                    "posparto", self.usuario
+                ),
+            ),
+            (
+                "nova-exames",
+                "Exames Laboratoriais",
+                "book",
+                lambda: self.master.abrir_telas_novas(
+                    "exames", self.usuario
+                ),
+            ),
+            (
+                "nova-fetal",
+                "Acompanhamento Fetal",
+                "heartbeat",
+                lambda: self.master.abrir_telas_novas(
+                    "fetal", self.usuario
+                ),
+            ),
+            (
+                "nova-medicoes",
+                "Medições Pré-natais",
+                "eye",
+                lambda: self.master.abrir_telas_novas(
+                    "medicoes", self.usuario
+                ),
+            ),
+            (
+                "nova-orientacoes",
+                "Orientações Personalizadas",
+                "comments",
+                lambda: self.master.abrir_telas_novas(
+                    "orientacoes", self.usuario
                 ),
             ),
         )
@@ -106,7 +158,13 @@ class TelaDashboardProfissional:
         self.btn_coletivo = self.sidebar.buttons["coletivo"]
         self.btn_alertas = self.sidebar.buttons["alertas"]
         self.btn_agenda = self.sidebar.buttons["agenda"]
-        self.btn_telas_novas = self.sidebar.buttons["telas-novas"]
+        self.btn_nova_indicadores = self.sidebar.buttons["nova-indicadores"]
+        self.btn_nova_locais = self.sidebar.buttons["nova-locais"]
+        self.btn_nova_posparto = self.sidebar.buttons["nova-posparto"]
+        self.btn_nova_exames = self.sidebar.buttons["nova-exames"]
+        self.btn_nova_fetal = self.sidebar.buttons["nova-fetal"]
+        self.btn_nova_medicoes = self.sidebar.buttons["nova-medicoes"]
+        self.btn_nova_orientacoes = self.sidebar.buttons["nova-orientacoes"]
         self.btn_sair = self.sidebar.btn_sair
 
         # 2. PAINEL DE CONTEÚDO
