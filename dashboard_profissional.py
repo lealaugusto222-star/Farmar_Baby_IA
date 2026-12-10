@@ -82,6 +82,14 @@ class TelaDashboardProfissional:
                 "calendar-check",
                 lambda: self.mudar_aba("agenda"),
             ),
+            (
+                "telas-novas",
+                "Telas novas",
+                "book",
+                lambda: self.master.abrir_telas_novas(
+                    "indicadores", self.usuario
+                ),
+            ),
         )
         self.sidebar = Sidebar(
             self.container_geral,
@@ -98,6 +106,7 @@ class TelaDashboardProfissional:
         self.btn_coletivo = self.sidebar.buttons["coletivo"]
         self.btn_alertas = self.sidebar.buttons["alertas"]
         self.btn_agenda = self.sidebar.buttons["agenda"]
+        self.btn_telas_novas = self.sidebar.buttons["telas-novas"]
         self.btn_sair = self.sidebar.btn_sair
 
         # 2. PAINEL DE CONTEÚDO

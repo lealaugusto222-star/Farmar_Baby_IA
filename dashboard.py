@@ -193,6 +193,12 @@ class TelaDashboard:
             ("evolucao", "Minha Evolução", "heartbeat", lambda: self.mudar_aba("evolucao")),
             ("orientacoes", "Checklist e Orientações", "calendar-check", lambda: self.mudar_aba("orientacoes")),
             ("conteudos", "Conteúdos Educativos", "book", lambda: self.mudar_aba("conteudos")),
+            (
+                "telas-novas",
+                "Telas novas",
+                "book",
+                lambda: self.master.abrir_telas_novas("diario", self.usuario),
+            ),
         )
         self.sidebar = Sidebar(
             self.container_geral,
@@ -212,6 +218,7 @@ class TelaDashboard:
         self.btn_evolucao = self.sidebar.buttons["evolucao"]
         self.btn_orientacoes = self.sidebar.buttons["orientacoes"]
         self.btn_conteudos = self.sidebar.buttons["conteudos"]
+        self.btn_telas_novas = self.sidebar.buttons["telas-novas"]
         self.btn_sair = self.sidebar.btn_sair
 
         self.painel_conteudo = theme.GradientFrame(self.container_geral)
