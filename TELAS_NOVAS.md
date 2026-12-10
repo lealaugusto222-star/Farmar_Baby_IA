@@ -58,6 +58,49 @@ Depois de entrar, clique em **Telas novas** no menu lateral
 (último item). Dentro da janela de telas novas, o menu lateral
 lista as 10 telas; o botão **Sair** volta para o dashboard de origem.
 
+## Popular o banco demo (telas vazias? rode isto)
+
+Se as telas aparecem vazias — por exemplo, "Minha Evolução" com
+"Sem registros de sono" e "Sem sintomas registrados" — é porque o
+banco não tem registros para o usuário logado. O script
+`popular_banco_demo.py` cria dados fictícios de demonstração
+(idempotente: pode rodar 2x sem duplicar):
+
+```bash
+python popular_banco_demo.py --dry-run   # só mostra o que faria
+python popular_banco_demo.py             # popula de verdade
+python popular_banco_demo.py --limpar --sim   # apaga SÓ o que o seed criou
+```
+
+Ele usa a conexão do projeto (`.env` na raiz) e não contém nenhuma
+credencial. Login demo criado por ele (só demonstração, senha
+`demo123`):
+
+- Gestante: `demo@farmarbaby.local` (Ana Paula Silva, 24 semanas)
+- Profissional: `mariana.costa@farmarbaby.local` (Dra. Mariana Costa)
+
+O que ele popula: 14 registros de diário por gestante (sono, humor,
+sintomas), sinais vitais (FC, pressão, SpO2, temperatura), 12
+medições pré-natais, 7 acompanhamentos fetais, 6 exames, tarefas,
+orientações, consultas, gestantes, alertas, conteúdos, locais,
+profissionais, pós-parto e bebês — 430 registros na primeira
+execução contra um banco vazio. Depois, entre com a gestante demo e
+veja Minha Evolução, Diário, Checklist, Monitoramento e o painel do
+profissional com gráficos.
+
+Importante: os usuários demo são criados com origem `legado` (e não
+`demo`) de propósito — o login e as consultas do app só aceitam
+origem `legado`/`real` e filtram usuários `demo`, então um usuário
+`demo` nem entraria no app e as telas continuariam vazias. O
+rastreio do que é demonstração é feito por um lote em `demo_lotes`
+(`generator_version='popular_banco_demo_v1'`) e pelo manifesto
+`demo_lote_registros`, que o `--limpar` usa para apagar só o seed.
+
+E atenção: as telas novas de `telas_novas.py` mostram dados demo
+fixos no código e ainda não leem o banco. Popular o banco enche as
+telas JÁ EXISTENTES; as novas continuam com os dados fixos até a
+ligação com o MySQL ser implementada.
+
 ## Divergências conhecidas (não inventar por cima)
 
 1. `medicoes_prenatais` **não** tem frequência cardíaca, saturação
