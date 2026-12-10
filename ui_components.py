@@ -207,13 +207,12 @@ class Sidebar(ctk.CTkFrame):
         comando_sair: Callable[[], None],
         accent_color="#d7658a",
         hover_color="#fbe7ef",
+        largura=238,
     ):
         super().__init__(
             master,
-            width=238,
-            fg_color=theme.SUPERFICIE,
-            border_color=theme.BORDA,
-            border_width=1,
+            width=largura,
+            fg_color="#f8eaf0",
             corner_radius=0,
         )
         self.pack_propagate(False)

@@ -37,6 +37,13 @@ def _bool(valor, nome):
 class RepositorioEngajamento(RepositorioClinico):
     """Repositório clínico acrescido de diário, tarefas e conteúdos."""
 
+    def listar_sintomas(self):
+        """Retorna o catálogo de sintomas disponível para o diário."""
+        return self.fetch_all(
+            "SELECT id_sintoma, nome, categoria FROM sintomas "
+            "ORDER BY LOWER(nome), id_sintoma"
+        )
+
     def salvar_registro_diario(
         self, usuario_id, data_registro, semana_gestacional=None,
         horas_sono=None, humor=None, disposicao=None, observacoes=None,
@@ -300,9 +307,7 @@ class RepositorioEngajamento(RepositorioClinico):
                LEFT JOIN dados_gestacao dg ON dg.id_dados_gestacao = (
                    SELECT MAX(dg2.id_dados_gestacao) FROM dados_gestacao dg2
                    WHERE dg2.usuarios_id_usuario = u.id_usuario)
-               LEFT JOIN diario_gestacional d ON d.id_diario = (
-                   SELECT MAX(d2.id_diario) FROM diario_gestacional d2
-                   WHERE d2.id_usuario = u.id_usuario)
+               LEFT JOIN diario_gestacional d ON d.id_usuario = u.id_usuario
                LEFT JOIN registro_sintomas rs ON rs.id_diario = d.id_diario
                LEFT JOIN sintomas s ON s.id_sintoma = rs.id_sintoma
                WHERE u.tipo = 'gestante' AND u.origem_registro IN ('legado', 'real')
