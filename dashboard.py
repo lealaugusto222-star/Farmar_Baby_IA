@@ -175,25 +175,15 @@ class TelaDashboard:
             if isinstance(self.usuario, dict)
             else "Gestante"
         )
+        # Branch telas-foco (versão enxuta para a apresentação): o menu
+        # mostra SÓ as telas principais. As demais continuam no código
+        # (carregar_caderneta, carregar_assistente_ia etc.) e na branch
+        # telas-novas (versão completa); aqui elas só não aparecem no
+        # menu, para trazer de volta depois no curso.
         itens_menu = (
             ("inicio", "Início", "home", lambda: self.mudar_aba("inicio")),
-            (
-                "caderneta",
-                "Caderneta Digital",
-                "book",
-                lambda: self.mudar_aba("caderneta"),
-            ),
-            ("ia", "Assistente IA", "comments", lambda: self.mudar_aba("ia")),
-            (
-                "monitoramento",
-                "Monitoramento",
-                "heartbeat",
-                lambda: self.mudar_aba("monitoramento"),
-            ),
             ("diario", "Diário Gestacional", "calendar", lambda: self.mudar_aba("diario")),
             ("evolucao", "Minha Evolução", "heartbeat", lambda: self.mudar_aba("evolucao")),
-            ("orientacoes", "Checklist e Orientações", "calendar-check", lambda: self.mudar_aba("orientacoes")),
-            ("conteudos", "Conteúdos Educativos", "book", lambda: self.mudar_aba("conteudos")),
             # Telas novas da gestante (branch telas-novas): cada item abre
             # a sua tela DENTRO deste dashboard (mudar_aba), com o menu
             # inteiro parado no lugar — nada de janela separada só com
@@ -210,28 +200,10 @@ class TelaDashboard:
             # seria uma regressão: elas mostrariam dados fixos no lugar
             # dos dados reais do banco.
             (
-                "nova-diario",
-                "Diário Detalhado",
-                "calendar",
-                lambda: self.mudar_aba("nova-diario"),
-            ),
-            (
-                "nova-tarefas",
-                "Tarefas e Checklist",
-                "calendar-check",
-                lambda: self.mudar_aba("nova-tarefas"),
-            ),
-            (
                 "nova-orientacoes",
                 "Orientações Personalizadas",
                 "comments",
                 lambda: self.mudar_aba("nova-orientacoes"),
-            ),
-            (
-                "nova-exames",
-                "Exames Laboratoriais",
-                "book",
-                lambda: self.mudar_aba("nova-exames"),
             ),
             (
                 "nova-fetal",
@@ -245,12 +217,6 @@ class TelaDashboard:
                 "eye",
                 lambda: self.mudar_aba("nova-medicoes"),
             ),
-            (
-                "nova-conteudos",
-                "Conteúdos e Recursos",
-                "book",
-                lambda: self.mudar_aba("nova-conteudos"),
-            ),
         )
         self.sidebar = Sidebar(
             self.container_geral,
@@ -263,20 +229,11 @@ class TelaDashboard:
         self.sidebar.pack(side="left", fill="y")
         self.menu_lateral = self.sidebar
         self.btn_inicio = self.sidebar.buttons["inicio"]
-        self.btn_caderneta = self.sidebar.buttons["caderneta"]
-        self.btn_ia = self.sidebar.buttons["ia"]
-        self.btn_monitoramento = self.sidebar.buttons["monitoramento"]
         self.btn_diario = self.sidebar.buttons["diario"]
         self.btn_evolucao = self.sidebar.buttons["evolucao"]
-        self.btn_orientacoes = self.sidebar.buttons["orientacoes"]
-        self.btn_conteudos = self.sidebar.buttons["conteudos"]
-        self.btn_nova_diario = self.sidebar.buttons["nova-diario"]
-        self.btn_nova_tarefas = self.sidebar.buttons["nova-tarefas"]
         self.btn_nova_orientacoes = self.sidebar.buttons["nova-orientacoes"]
-        self.btn_nova_exames = self.sidebar.buttons["nova-exames"]
         self.btn_nova_fetal = self.sidebar.buttons["nova-fetal"]
         self.btn_nova_medicoes = self.sidebar.buttons["nova-medicoes"]
-        self.btn_nova_conteudos = self.sidebar.buttons["nova-conteudos"]
         self.btn_sair = self.sidebar.btn_sair
 
         self.painel_conteudo = theme.GradientFrame(self.container_geral)

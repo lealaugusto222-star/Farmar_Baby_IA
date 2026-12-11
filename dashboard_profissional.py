@@ -58,6 +58,10 @@ class TelaDashboardProfissional:
             if isinstance(self.usuario, dict)
             else "Profissional"
         )
+        # Branch telas-foco (versão enxuta para a apresentação): o menu
+        # mostra SÓ as telas principais. As demais continuam no código
+        # e na branch telas-novas (versão completa); aqui elas só não
+        # aparecem no menu, para trazer de volta depois no curso.
         itens_menu = (
             (
                 "coletivo",
@@ -77,12 +81,6 @@ class TelaDashboardProfissional:
                 "exclamation-triangle",
                 lambda: self.mudar_aba("alertas"),
             ),
-            (
-                "agenda",
-                "Agenda do Dia",
-                "calendar-check",
-                lambda: self.mudar_aba("agenda"),
-            ),
             # Telas novas do profissional (branch telas-novas): cada item
             # abre a sua tela DENTRO deste dashboard (mudar_aba), com o
             # menu inteiro parado no lugar — nada de janela separada só
@@ -98,22 +96,10 @@ class TelaDashboardProfissional:
                 lambda: self.mudar_aba("nova-indicadores"),
             ),
             (
-                "nova-locais",
-                "Locais e Profissionais",
-                "home",
-                lambda: self.mudar_aba("nova-locais"),
-            ),
-            (
-                "nova-posparto",
-                "Pós-parto e Bebês",
-                "users",
-                lambda: self.mudar_aba("nova-posparto"),
-            ),
-            (
-                "nova-exames",
-                "Exames Laboratoriais",
-                "book",
-                lambda: self.mudar_aba("nova-exames"),
+                "nova-orientacoes",
+                "Orientações Personalizadas",
+                "comments",
+                lambda: self.mudar_aba("nova-orientacoes"),
             ),
             (
                 "nova-fetal",
@@ -126,12 +112,6 @@ class TelaDashboardProfissional:
                 "Medições Pré-natais",
                 "eye",
                 lambda: self.mudar_aba("nova-medicoes"),
-            ),
-            (
-                "nova-orientacoes",
-                "Orientações Personalizadas",
-                "comments",
-                lambda: self.mudar_aba("nova-orientacoes"),
             ),
         )
         self.sidebar = Sidebar(
@@ -149,11 +129,7 @@ class TelaDashboardProfissional:
         self.btn_pacientes = self.sidebar.buttons["pacientes"]
         self.btn_coletivo = self.sidebar.buttons["coletivo"]
         self.btn_alertas = self.sidebar.buttons["alertas"]
-        self.btn_agenda = self.sidebar.buttons["agenda"]
         self.btn_nova_indicadores = self.sidebar.buttons["nova-indicadores"]
-        self.btn_nova_locais = self.sidebar.buttons["nova-locais"]
-        self.btn_nova_posparto = self.sidebar.buttons["nova-posparto"]
-        self.btn_nova_exames = self.sidebar.buttons["nova-exames"]
         self.btn_nova_fetal = self.sidebar.buttons["nova-fetal"]
         self.btn_nova_medicoes = self.sidebar.buttons["nova-medicoes"]
         self.btn_nova_orientacoes = self.sidebar.buttons["nova-orientacoes"]

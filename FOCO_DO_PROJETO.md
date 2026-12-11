@@ -1,5 +1,18 @@
 # Foco do projeto — Farmar Baby
 
+> **Duas branches (11/12):** `telas-foco` é a **versão enxuta para a
+> apresentação** — o menu mostra SÓ as telas principais listadas
+> abaixo. `telas-novas` é a **versão completa**, com todas as telas
+> (originais + novas). Nada foi apagado: as telas fora do menu da
+> `telas-foco` continuam no código e na `telas-novas`, para trazer de
+> volta depois no curso, se o professor quiser mexer nelas.
+>
+> Menu enxuto — **gestante:** Início, Diário Gestacional, Minha
+> Evolução, Orientações Personalizadas, Acompanhamento Fetal,
+> Medições Pré-natais. **Profissional:** Painel Coletivo, Pacientes,
+> Alertas, Indicadores e Análises, Orientações Personalizadas,
+> Acompanhamento Fetal, Medições Pré-natais.
+>
 > Orientação do professor (10/12): a apresentação e o sistema devem
 > focar nos pontos principais e no diferencial, sem encher o projeto
 > de informação que ninguém usa. Focar no que é realmente importante
