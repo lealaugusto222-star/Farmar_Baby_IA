@@ -329,6 +329,20 @@ class Sidebar(ctk.CTkFrame):
             )
 
 
+# Quadro rolável "ativo" (a página atual): usado como fallback da roda
+# do mouse quando o cursor não está sobre nenhum quadro rolável (ex.:
+# parado no menu lateral). Registrado por TelaNovas.mudar_tela(); a
+# referência é conferida com winfo_exists() antes de usar, então quadros
+# destruídos (troca de tela) nunca são rolados.
+_QUADRO_ATIVO = None
+
+
+def definir_quadro_ativo(quadro):
+    """Registra o CTkScrollableFrame da página atual (ou None)."""
+    global _QUADRO_ATIVO
+    _QUADRO_ATIVO = quadro
+
+
 def instalar_rolagem_sob_cursor(janela):
     """Faz a roda do mouse rolar o CTkScrollableFrame sob o cursor.
 
@@ -348,6 +362,16 @@ def instalar_rolagem_sob_cursor(janela):
     e barras de rolagem continuam com o comportamento próprio deles.
     Vale para as telas novas e para os dois dashboards, que usam o
     mesmo CTkScrollableFrame.
+
+    Fallback (correção do pulo que persistiu no Windows mesmo com o
+    handler acima): quando o cursor NÃO está sobre nenhum quadro
+    rolável — o caso do vídeo do usuário, com o mouse parado sobre o
+    menu lateral enquanto ele rolava a roda — a roda passa a rolar a
+    página atual (o quadro ativo registrado, ou o único quadro rolável
+    visível na janela). Sem isso, rolar com o mouse no menu não fazia
+    nada e a tela parecia travada no topo. O fallback nunca age quando
+    o cursor (ou o foco) está sobre um campo de entrada, para não
+    roubar a rolagem de um texto/campo que o usuário está usando.
     """
     import tkinter as _tk
 
@@ -363,16 +387,89 @@ def instalar_rolagem_sob_cursor(janela):
             atual = getattr(atual, "master", None)
         return None
 
+    def _eh_entrada(widget):
+        """True se o widget for (ou estiver dentro de) um campo de
+        entrada: texto, slider, barra de rolagem, campo ou combo. Sobre
+        esses widgets a roda não rola a página (nem pelo fallback)."""
+        atual = widget
+        while atual is not None:
+            if isinstance(
+                atual,
+                (
+                    ctk.CTkTextbox,
+                    ctk.CTkSlider,
+                    ctk.CTkScrollbar,
+                    ctk.CTkEntry,
+                    ctk.CTkComboBox,
+                ),
+            ):
+                return True
+            atual = getattr(atual, "master", None)
+        return False
+
+    def _quadro_ativo_valido():
+        """O quadro registrado, se existir e ainda puder rolar."""
+        global _QUADRO_ATIVO
+        quadro = _QUADRO_ATIVO
+        if quadro is None:
+            return None
+        try:
+            if not quadro.winfo_exists():
+                _QUADRO_ATIVO = None
+                return None
+            if quadro._parent_canvas.yview() == (0.0, 1.0):
+                return None
+        except Exception:
+            return None
+        return quadro
+
+    def _quadro_visivel_unico():
+        """O único CTkScrollableFrame visível e rolável da janela, se
+        houver exatamente um. Sem registro explícito, é ele a página
+        atual (vale para abas dos dashboards que usam quadro rolável)."""
+        achados = []
+
+        def visitar(widget):
+            try:
+                filhos = widget.winfo_children()
+            except Exception:
+                return
+            for filho in filhos:
+                if isinstance(filho, ctk.CTkScrollableFrame):
+                    try:
+                        if (
+                            filho._parent_frame.winfo_ismapped()
+                            and filho._parent_canvas.yview() != (0.0, 1.0)
+                        ):
+                            achados.append(filho)
+                    except Exception:
+                        pass
+                visitar(filho)
+
+        visitar(janela)
+        return achados[0] if len(achados) == 1 else None
+
     def _ao_rodar(evento):
         try:
             sob_cursor = janela.winfo_containing(
                 evento.x_root, evento.y_root
             )
         except Exception:
-            return
+            sob_cursor = None
         if sob_cursor is None:
+            # Sem posição do cursor no evento: tenta o fallback.
+            pass
+        elif _eh_entrada(sob_cursor):
             return
-        quadro = _quadro_de(sob_cursor)
+        if _eh_entrada(getattr(evento, "widget", None)):
+            return
+        quadro = _quadro_de(sob_cursor) if sob_cursor is not None else None
+        if quadro is None:
+            # Fallback: a roda rola a página atual mesmo com o cursor
+            # fora do conteúdo (ex.: parado no menu lateral) ou sem a
+            # posição do cursor no evento. Sem ele, nesses casos nada
+            # rolava e a tela parecia travada no topo.
+            quadro = _quadro_ativo_valido() or _quadro_visivel_unico()
         if quadro is None:
             return
         # Se o widget do evento já está dentro de algum quadro rolável,

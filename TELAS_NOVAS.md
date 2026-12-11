@@ -292,3 +292,46 @@ estava pequena.
   (680/620) para não cortar em janelas estreitas.
 - Conteúdo, dados e distribuição por perfil não mudaram. As telas
   novas continuam com dados fictícios de demonstração.
+
+## Correção do pulo da rolagem que persistiu no Windows (10/12)
+
+O usuário já tinha dado pull do commit b5419680 (fontes maiores
+visíveis no vídeo) e a rolagem continuava travada no Diário
+Gestacional NOVA. Investigação com o vídeo quadro a quadro e
+reprodução em Xvfb:
+
+- Não há retorno ao topo durante a rolagem da mesma tela: fixada a
+  posição em 0,15, ela ficou estável por 3 s, e após rolar ficou
+  estável por 2 s. Tela nova abrir no topo ao trocar de item do menu
+  é comportamento esperado, não bug.
+- O fix anterior (handler global que rola o quadro sob o cursor)
+  funcionava no teste quando o evento trazia a posição do cursor e
+  o cursor estava sobre o conteúdo — mas o vídeo mostra o cursor
+  parado sobre o menu lateral o tempo todo (é onde o mouse fica
+  depois de clicar no item do menu). Com o cursor no menu, nada
+  rolava: a roda não encontrava nenhum quadro rolável sob o cursor.
+- O que mudou (`ui_components.py`): o handler global ganhou
+  fallback — se não há quadro rolável sob o cursor (ou o evento não
+  traz a posição do cursor), a roda rola a página atual: o quadro
+  ativo registrado por `definir_quadro_ativo()` ou, sem registro,
+  o único `CTkScrollableFrame` visível e rolável da janela. O
+  fallback não age sobre campos de entrada (texto, campo, combo,
+  slider, barra de rolagem) e nunca duplica a rolagem do
+  CustomTkinter.
+- O que mudou (`telas_novas.py`): `mudar_tela()` registra o quadro
+  novo como ativo e dá foco a ele (`corpo.focus_set()`), para que no
+  Windows a roda seja entregue a um widget dentro do quadro e o
+  handler nativo do CustomTkinter também funcione.
+- O botão "Sair" NÃO foi renomeado nem ganhou botão "Voltar": a
+  pedido do usuário, o "Sair" continua como está — ele volta ao
+  dashboard de origem nas telas novas e vai para o login nos
+  dashboards. Com a rolagem corrigida, não é preciso apertar "Sair"
+  para voltar de tela.
+- Testes (Xvfb, venv do projeto): roda sobre o conteúdo (1 unidade
+  por clique, sem duplicar), roda com foco no botão do menu, roda
+  sem posição do cursor no evento, roda com o cursor parado no menu
+  lateral (antes: não rolava; agora: rola), roda após trocar de tela
+  3 vezes, foco no quadro após `mudar_tela()`, "Sair" das telas
+  novas volta ao dashboard (gestante e profissional) e "Sair" do
+  dashboard vai para o login. Não testado no PC do usuário nem com
+  roda física no Windows — a confirmação final é o teste dele.

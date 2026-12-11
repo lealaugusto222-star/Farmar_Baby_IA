@@ -46,7 +46,7 @@ import customtkinter as ctk
 import pandas as pd
 
 import theme
-from ui_components import Sidebar
+from ui_components import Sidebar, definir_quadro_ativo
 
 try:
     from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
@@ -734,3 +734,14 @@ class TelaNovas:
         # para cima no meio da navegação.
         corpo.update_idletasks()
         corpo._parent_canvas.yview_moveto(0)
+        # A roda do mouse rola esta página mesmo com o cursor parado fora
+        # do conteúdo (ex.: no menu lateral): registra o quadro como
+        # ativo para o fallback do handler global.
+        definir_quadro_ativo(corpo)
+        # No Windows a roda vai para o widget com foco; deixar o foco no
+        # quadro de conteúdo faz o handler nativo do CustomTkinter rolar
+        # também quando o cursor está sobre o conteúdo.
+        try:
+            corpo.focus_set()
+        except Exception:
+            pass
