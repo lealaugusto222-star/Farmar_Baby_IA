@@ -258,7 +258,7 @@ class TelaDashboard:
         ctk.CTkLabel(
             cabecalho,
             text=descricao,
-            font=("Segoe UI", 12),
+            font=("Segoe UI", 14),
             text_color=self.CORES["texto_sutil"],
             anchor="w",
             wraplength=self.largura_conteudo(60),
@@ -1511,14 +1511,14 @@ class TelaDashboard:
         ctk.CTkLabel(
             card_grafico,
             text="Histórico de pressão arterial",
-            font=("Segoe UI", 13, "bold"),
+            font=("Segoe UI", 16, "bold"),
             text_color=self.CORES["texto"],
             anchor="w",
         ).pack(fill="x", padx=17, pady=(13, 0))
         ctk.CTkLabel(
             card_grafico,
             text="Pressões sistólica e diastólica dos últimos registros reais.",
-            font=("Segoe UI", 11),
+            font=("Segoe UI", 13),
             text_color=self.CORES["texto_sutil"],
             anchor="w",
         ).pack(fill="x", padx=17, pady=(2, 0))
@@ -1848,7 +1848,7 @@ class TelaDashboard:
         ctk.CTkLabel(
             card_insights,
             text="Insights",
-            font=("Segoe UI", 14, "bold"),
+            font=("Segoe UI", 18, "bold"),
             text_color=self.CORES["texto"],
             anchor="w",
         ).pack(fill="x", padx=14, pady=(12, 4))
@@ -1856,12 +1856,12 @@ class TelaDashboard:
             ctk.CTkLabel(
                 card_insights,
                 text=f"• {insight}",
-                font=("Segoe UI", 11),
+                font=("Segoe UI", 16),
                 text_color=self.CORES["texto_sutil"],
                 anchor="w",
                 justify="left",
                 wraplength=self.largura_conteudo(90),
-            ).pack(fill="x", padx=15, pady=4)
+            ).pack(fill="x", padx=15, pady=6)
         for figura in (
             grafico_evolucao_semanal_sono(registros),
             grafico_sintomas_mais_frequentes(registros),
@@ -2100,12 +2100,12 @@ class TelaDashboard:
                 altura / 2,
                 text="Registre sinais vitais para visualizar o histórico.",
                 fill=self.CORES["texto_sutil"],
-                font=("Segoe UI", 10),
+                font=("Segoe UI", 13),
                 width=max(largura - 40, 100),
             )
             return
 
-        margem_esq, margem_dir, margem_topo, margem_base = 48, 22, 25, 30
+        margem_esq, margem_dir, margem_topo, margem_base = 54, 22, 25, 34
         area_larg = largura - margem_esq - margem_dir
         area_alt = altura - margem_topo - margem_base
         valores = [
@@ -2133,7 +2133,7 @@ class TelaDashboard:
                 text=f"{valor:.0f}",
                 anchor="e",
                 fill=self.CORES["texto_sutil"],
-                font=("Segoe UI", 8),
+                font=("Segoe UI", 11),
             )
 
         pontos_sistolica = []
@@ -2182,7 +2182,7 @@ class TelaDashboard:
                 text=legenda,
                 anchor="w",
                 fill=self.CORES["texto_sutil"],
-                font=("Segoe UI", 8),
+                font=("Segoe UI", 11),
             )
             coordenadas = [
                 coordenada
@@ -2215,6 +2215,6 @@ class TelaDashboard:
                 altura - margem_base / 2,
                 text=dia,
                 fill=self.CORES["texto_sutil"],
-                font=("Segoe UI", 8),
+                font=("Segoe UI", 11),
             )
  

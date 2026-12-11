@@ -58,14 +58,20 @@ CINZA_APOIO = "#8A99A8"  # segunda série (ex.: diastólica) — nunca azul
 COR_GRADE = "#E5E7EB"
 LARGURA_LINHA = 2
 TAMANHO_MARCADOR = 5
-FIGURA_PADRAO = (8, 3.6)
+FIGURA_PADRAO = (8, 4.4)
 
 
-def criar_figura_padrao(titulo=None):
-    """Figure no tamanho padrão do app, com título curto centralizado."""
-    figura = Figure(figsize=FIGURA_PADRAO)
+def criar_figura_padrao(titulo=None, altura=None):
+    """Figure no tamanho padrão do app, com título curto centralizado.
+
+    Título maior (17) para ser legível numa foto de projetor/monitor.
+    ``altura`` permite uma figura mais alta (ex.: Evolução do peso,
+    que ficava achatada); sem ela, vale a altura padrão 4.4.
+    """
+    figura = Figure(figsize=(8, altura if altura else FIGURA_PADRAO[1]))
     if titulo:
-        figura.suptitle(titulo, fontsize=13, color="#0F172A")
+        figura.suptitle(titulo, fontsize=17, fontweight="bold",
+                        color="#0F172A", y=0.98)
     return figura
 
 
@@ -73,11 +79,11 @@ def padronizar_eixo(eixo, titulo=None):
     """Grade leve, rótulos legíveis, sem bordas de cima/direita e com
     folga no eixo y para a linha não encostar na borda."""
     eixo.grid(True, alpha=0.3)
-    eixo.tick_params(labelsize=11)
-    eixo.set_xlabel(eixo.get_xlabel(), fontsize=11)
-    eixo.set_ylabel(eixo.get_ylabel(), fontsize=11)
+    eixo.tick_params(labelsize=13)
+    eixo.set_xlabel(eixo.get_xlabel(), fontsize=13)
+    eixo.set_ylabel(eixo.get_ylabel(), fontsize=13)
     eixo.set_title(
-        titulo if titulo is not None else eixo.get_title(), fontsize=12
+        titulo if titulo is not None else eixo.get_title(), fontsize=15
     )
     eixo.spines["top"].set_visible(False)
     eixo.spines["right"].set_visible(False)
@@ -88,7 +94,7 @@ def legenda_padrao(eixo):
     """Legenda sempre no mesmo lugar (canto superior esquerdo)."""
     rotulos, _ = eixo.get_legend_handles_labels()
     if rotulos:
-        eixo.legend(loc="upper left", fontsize=11, framealpha=0.9)
+        eixo.legend(loc="upper left", fontsize=13, framealpha=0.9)
 
 
 def _para_dataframe(registros: Any) -> pd.DataFrame:
@@ -378,7 +384,7 @@ def grafico_sintomas_mais_frequentes(registros: Any, limite: int = 8) -> Figure:
             rotulo = f"{int(valor)}"
             if total_registros > 0:
                 rotulo += f" • {round(100 * int(valor) / total_registros)}%"
-            eixo.text(int(valor) + 0.1, i, rotulo, va="center", fontsize=11)
+            eixo.text(int(valor) + 0.1, i, rotulo, va="center", fontsize=13)
         eixo.set_xlim(0, max(ordenados.values) * 1.45 if len(ordenados) else 1)
     padronizar_eixo(eixo, "Sintomas mais registrados")
     figura.tight_layout()
@@ -428,7 +434,7 @@ def grafico_distribuicao_por_trimestre(gestantes: Any) -> Figure:
         eixo.text(0.5, 0.5, "Sem dados de trimestre", ha="center", va="center", transform=eixo.transAxes)
     else:
         cores = [ROSA, ROSA_CLARO, CINZA_APOIO][: len(valores)]
-        eixo.pie(
+        _, textos, autotextos = eixo.pie(
             valores.values,
             labels=valores.index,
             autopct="%1.0f%%",
@@ -436,8 +442,10 @@ def grafico_distribuicao_por_trimestre(gestantes: Any) -> Figure:
             colors=cores,
             wedgeprops={"width": 0.42, "edgecolor": "white"},
         )
+        for texto in list(textos) + list(autotextos):
+            texto.set_fontsize(13)
         eixo.axis("equal")
-    eixo.set_title("Gestantes por trimestre", fontsize=12)
+    eixo.set_title("Gestantes por trimestre", fontsize=15)
     return figura
 
 

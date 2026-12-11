@@ -166,12 +166,12 @@ class _BaseTelaNova:
         if self.SUBTITULO:
             ctk.CTkLabel(
                 self.painel, text=self.SUBTITULO,
-                font=("Segoe UI", 15), text_color=theme.TEXTO_SUTIL,
+                font=("Segoe UI", 16), text_color=theme.TEXTO_SUTIL,
                 anchor="w", wraplength=680, justify="left",
             ).pack(fill="x", padx=28, pady=(4, 0))
         ctk.CTkLabel(
             self.painel, text=AVISO_DEMO,
-            font=("Segoe UI", 13, "bold"), text_color="#805b13",
+            font=("Segoe UI", 14, "bold"), text_color="#805b13",
             fg_color="#fff8ed", corner_radius=8, padx=12, pady=8,
             wraplength=680, justify="left", anchor="w",
         ).pack(fill="x", padx=28, pady=(10, 0))
@@ -180,12 +180,12 @@ class _BaseTelaNova:
         ctk.CTkLabel(
             self.painel,
             text=f"Fonte no banco: {self.FONTE}",
-            font=("Segoe UI", 13), text_color=theme.TEXTO_SUTIL,
+            font=("Segoe UI", 14), text_color=theme.TEXTO_SUTIL,
             anchor="w", wraplength=680, justify="left",
         ).pack(fill="x", padx=28, pady=(14, 4))
         ctk.CTkLabel(
             self.painel, text=AVISO_MEDICO,
-            font=("Segoe UI", 13), text_color=theme.TEXTO_SUTIL,
+            font=("Segoe UI", 14), text_color=theme.TEXTO_SUTIL,
             anchor="w", wraplength=680, justify="left",
         ).pack(fill="x", padx=28, pady=(0, 18))
 
@@ -198,7 +198,7 @@ class _BaseTelaNova:
         quadro.pack(fill="x", padx=28, pady=6)
         if titulo:
             ctk.CTkLabel(
-                quadro, text=titulo, font=("Segoe UI", 17, "bold"),
+                quadro, text=titulo, font=("Segoe UI", 19, "bold"),
                 text_color=theme.TEXTO, anchor="w",
             ).pack(fill="x", padx=16, pady=(12, 4))
         return quadro
@@ -206,7 +206,7 @@ class _BaseTelaNova:
     def linha(self, quadro, texto, negrito=False):
         ctk.CTkLabel(
             quadro, text=texto,
-            font=("Segoe UI", 14, "bold" if negrito else "normal"),
+            font=("Segoe UI", 16, "bold" if negrito else "normal"),
             text_color=theme.TEXTO, anchor="w",
             wraplength=620, justify="left",
         ).pack(fill="x", padx=16, pady=2)
@@ -221,7 +221,7 @@ class _BaseTelaNova:
         if FigureCanvasTkAgg is None or figura is None:
             ctk.CTkLabel(
                 quadro, text=texto_fallback,
-                font=("Segoe UI", 14), text_color=theme.TEXTO_SUTIL,
+                font=("Segoe UI", 16), text_color=theme.TEXTO_SUTIL,
                 anchor="w", wraplength=620, justify="left",
             ).pack(fill="x", padx=16, pady=(4, 12))
             return
@@ -236,7 +236,7 @@ class _BaseTelaNova:
         except Exception:
             ctk.CTkLabel(
                 quadro, text=texto_fallback,
-                font=("Segoe UI", 14), text_color=theme.TEXTO_SUTIL,
+                font=("Segoe UI", 16), text_color=theme.TEXTO_SUTIL,
                 anchor="w", wraplength=620, justify="left",
             ).pack(fill="x", padx=16, pady=(4, 12))
 
@@ -282,16 +282,16 @@ class _BaseTelaNova:
         agendar()
 
     @staticmethod
-    def figura(titulo):
+    def figura(titulo, altura=None):
         # Tamanho e título padrão do app (ver analise_gestacional).
-        return criar_figura_padrao(titulo)
+        return criar_figura_padrao(titulo, altura=altura)
 
     @staticmethod
     def rotulos_barras(eixo, valores):
         """Escreve o valor no topo de cada barra (mesmo estilo em tudo)."""
         for i, valor in enumerate(valores):
             eixo.text(i, valor + 0.05, str(int(valor)), ha="center",
-                      va="bottom", fontsize=11)
+                      va="bottom", fontsize=13)
 
 
 # ------------------------------------------------------- 1. Diário
@@ -415,7 +415,7 @@ class TelaOrientacoesPersonalizadas(_BaseTelaNova):
             text_color="#C65378", anchor="w",
         ).pack(fill="x", padx=16, pady=(8, 0))
         ctk.CTkLabel(
-            card, text=legenda, font=("Segoe UI", 17, "bold"),
+            card, text=legenda, font=("Segoe UI", 19, "bold"),
             text_color=theme.TEXTO, anchor="w", wraplength=620,
             justify="left",
         ).pack(fill="x", padx=16, pady=(0, 2))
@@ -535,11 +535,11 @@ class TelaOrientacoesPersonalizadas(_BaseTelaNova):
         rotulos_inv = rotulos[::-1]
         ax.barh(nomes, valores, color=ROSA)
         for i, (valor, rotulo) in enumerate(zip(valores, rotulos_inv)):
-            ax.text(valor + 0.15, i, rotulo, va="center", fontsize=12)
+            ax.text(valor + 0.15, i, rotulo, va="center", fontsize=14)
         ax.set_xlabel(eixo_x)
         ax.set_xlim(0, max(valores) * 1.35 if valores else 1)
         ax.grid(axis="x", alpha=0.3)
-        fig.tight_layout()
+        fig.tight_layout(rect=[0, 0, 1, 0.93])
         self.grafico(card, fig, fallback)
 
 
@@ -596,7 +596,7 @@ class TelaAcompanhamentoFetal(_BaseTelaNova):
                  markersize=TAMANHO_MARCADOR)
         ax2.set_xlabel("Semana gestacional"); ax2.set_ylabel("Peso estimado (g)")
         ax2.set_title("Peso estimado fetal"); ax2.grid(alpha=0.3)
-        fig.tight_layout()
+        fig.tight_layout(rect=[0, 0, 1, 0.93])
         self.grafico(card, fig,
                      "BPM fetal: 140, 145, 142 e 138 (semanas 20, 24, 28 e 32). "
                      "Peso estimado: 300 g, 600 g, 1000 g e 1700 g.")
@@ -629,19 +629,21 @@ class TelaMedicoesPrenatais(_BaseTelaNova):
                 linewidth=LARGURA_LINHA, markersize=TAMANHO_MARCADOR)
         ax.set_xlabel("Semana gestacional"); ax.set_ylabel("mmHg")
         legenda_padrao(ax); ax.grid(alpha=0.3)
-        fig.tight_layout()
+        fig.tight_layout(rect=[0, 0, 1, 0.93])
         self.grafico(card, fig,
                      "Pressão sistólica: 110 a 122 mmHg; diastólica: 70 a "
                      "80 mmHg (semanas 20 a 32).")
         card = self.card("Evolução do peso")
-        fig = self.figura("Evolução do peso")
+        # Figura mais alta que o padrão: o gráfico ficava achatado e
+        # com muito espaço vazio na tela.
+        fig = self.figura("Evolução do peso", altura=5.2)
         ax = fig.subplots()
         ax.plot(DEMO_MEDICOES["semana"], DEMO_MEDICOES["peso_kg"],
                 marker="o", color=ROSA, linewidth=LARGURA_LINHA,
                 markersize=TAMANHO_MARCADOR)
         ax.set_xlabel("Semana gestacional"); ax.set_ylabel("Peso (kg)")
         ax.grid(alpha=0.3)
-        fig.tight_layout()
+        fig.tight_layout(rect=[0, 0, 1, 0.93])
         self.grafico(card, fig,
                      "Peso: 62,0 kg (semana 20) a 67,1 kg (semana 32).")
         card = self.card("Sinais vitais — só demonstração")
@@ -737,7 +739,7 @@ class TelaIndicadoresAnalises(_BaseTelaNova):
         ax2.bar(contagem_risco.index, contagem_risco.values, color=ROSA_CLARO)
         self.rotulos_barras(ax2, contagem_risco.values)
         ax2.set_ylabel("Gestantes"); ax2.set_title("Por risco")
-        fig.tight_layout()
+        fig.tight_layout(rect=[0, 0, 1, 0.93])
         self.grafico(card, fig,
                      "Por trimestre: 0 no 1º, 3 no 2º e 2 no 3º. "
                      "Por risco: Baixo 3, Médio 1, Alto 1.")
@@ -752,7 +754,7 @@ class TelaIndicadoresAnalises(_BaseTelaNova):
         ax2.bar(contagem.index, contagem.values, color=ROSA_CLARO)
         self.rotulos_barras(ax2, contagem.values)
         ax2.set_ylabel("Alertas"); ax2.set_title("Alertas por prioridade")
-        fig.tight_layout()
+        fig.tight_layout(rect=[0, 0, 1, 0.93])
         self.grafico(card, fig,
                      "Consultas: Confirmada 2, Agendada 3. "
                      "Alertas: Alta 1, Média 1, Baixa 1.")
