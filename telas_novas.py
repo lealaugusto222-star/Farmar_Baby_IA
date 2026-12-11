@@ -1,10 +1,11 @@
 """Farmar Baby — Telas novas (branch telas-novas).
 
 Módulo novo, no padrão CustomTkinter do projeto (theme.py /
-ui_components.py): cada tela nova é uma classe, todas marcadas como
-NOVAS, com a fonte no banco em cada tela, dados fictícios de
-demonstração quando o MySQL não está disponível e o aviso de que o
-conteúdo não é orientação médica.
+ui_components.py): cada tela nova mostra a fonte no banco, dados
+fictícios de demonstração quando o MySQL não está disponível e o
+aviso de que o conteúdo não é orientação médica. Na versao-foco
+(só para a apresentação) as telas não levam o selo "NOVA" nem o
+aviso amarelo de demonstração.
 
 Fonte das tabelas (verificada na main: farmar_baby_demo.sql +
 migrations/persistencia_clinica.py e diario_e_engajamento.py):
@@ -20,8 +21,10 @@ migrations/persistencia_clinica.py e diario_e_engajamento.py):
   alertas_neonatais_demo
 - Conteúdos Educativos e Recursos: conteudos_educativos (+demo),
   recursos_organizacoes_demo
-- Indicadores e Análises: gestantes, consultas, alertas +
-  views v_indicadores_prenatal_demo e v_indicadores_neonatais_demo
+- Indicadores e Análises: mesma base do Painel Coletivo (gestantes
+  vinculadas à profissional logada: usuarios + dados_gestacao +
+  consultas com vínculo + alertas); o risco vem da tabela
+  gestantes do demo.sql quando ela existe (o seed grava as 88 lá).
 - Locais e Profissionais: locais_atendimento, profissionais
 
 Divergências que este módulo NÃO esconde:
@@ -44,7 +47,7 @@ importado por este módulo.
 
 import customtkinter as ctk
 import pandas as pd
-from datetime import datetime
+from datetime import date, datetime
 
 import theme
 from analise_gestacional import (
@@ -70,6 +73,9 @@ try:
 except Exception:  # matplotlib sem TkAgg: telas seguem com texto/tabela
     FigureCanvasTkAgg = None
 
+# Aviso de demonstração (não é mais exibido nas telas da versao-foco,
+# só para a apresentação; os avisos de segurança — "não é diagnóstico
+# nem prescrição" e AVISO_MEDICO — continuam nas telas).
 AVISO_DEMO = (
     "Dados fictícios de demonstração. Não são medições reais "
     "nem orientação médica."
@@ -78,6 +84,43 @@ AVISO_MEDICO = (
     "Em dúvida clínica, procure a equipe de pré-natal; "
     "em urgência, procure atendimento imediatamente."
 )
+
+
+def _parse_data(valor):
+    """Data (date) a partir de datetime, date ou texto ISO; None se inválida."""
+    if isinstance(valor, datetime):
+        return valor.date()
+    if isinstance(valor, date):
+        return valor
+    if valor is None:
+        return None
+    try:
+        return datetime.strptime(str(valor)[:10], "%Y-%m-%d").date()
+    except ValueError:
+        return None
+
+
+def _semanas_gestacao(paciente):
+    """Semana gestacional da paciente, ou None.
+
+    Mesma regra do Painel Coletivo (dashboard_profissional):
+    primeiro pela data provável de concepção (semanas desde a
+    concepção); sem ela, pela data provável do parto (40 semanas
+    menos o tempo restante). Sem nenhuma das duas, não há como
+    derivar — e nada é inventado no lugar.
+    """
+    hoje = date.today()
+    concepcao = _parse_data(paciente.get("data_provavel_concepcao"))
+    if concepcao is not None:
+        semanas = (hoje - concepcao).days // 7
+        if 1 <= semanas <= 42:
+            return semanas
+    dpp = _parse_data(paciente.get("data_provavel_parto"))
+    if dpp is not None:
+        semanas = 40 - (dpp - hoje).days // 7
+        if 1 <= semanas <= 42:
+            return semanas
+    return None
 
 # ------------------------------------------------------------- dados demo
 # Mesmos valores fictícios de graficos_farmar_baby.py (5 gestantes).
@@ -148,6 +191,11 @@ class _BaseTelaNova:
     TITULO = "Tela nova"
     SUBTITULO = ""
     FONTE = ""
+    # Frase curta e simples sobre a fonte, sem nome de tabela/coluna.
+    # Quando definida, ela substitui a linha técnica "Fonte no banco:
+    # <tabela> (<colunas>)". Só as telas pedidas para a apresentação
+    # usam; as demais mantêm a linha técnica.
+    FONTE_SIMPLES = ""
 
     def __init__(self, painel, usuario=None, perfil="gestante"):
         self.painel = painel
@@ -161,7 +209,7 @@ class _BaseTelaNova:
     # -- componentes ------------------------------------------------
     def titulo(self):
         ctk.CTkLabel(
-            self.painel, text=f"{self.TITULO}  •  NOVA",
+            self.painel, text=self.TITULO,
             font=("Segoe UI", 30, "bold"), text_color=theme.TEXTO,
             anchor="w",
         ).pack(fill="x", padx=28, pady=(20, 0))
@@ -171,18 +219,13 @@ class _BaseTelaNova:
                 font=("Segoe UI", 16), text_color=theme.TEXTO_SUTIL,
                 anchor="w", wraplength=680, justify="left",
             ).pack(fill="x", padx=28, pady=(4, 0))
-        ctk.CTkLabel(
-            self.painel, text=AVISO_DEMO,
-            font=("Segoe UI", 14, "bold"), text_color="#805b13",
-            fg_color="#fff8ed", corner_radius=8, padx=12, pady=8,
-            wraplength=680, justify="left", anchor="w",
-        ).pack(fill="x", padx=28, pady=(10, 0))
 
     def fonte(self):
+        texto_fonte = self.FONTE_SIMPLES or f"Fonte no banco: {self.FONTE}"
         ctk.CTkLabel(
             self.painel,
-            text=f"Fonte no banco: {self.FONTE}",
-            font=("Segoe UI", 14), text_color=theme.TEXTO_SUTIL,
+            text=texto_fonte,
+            font=("Segoe UI", 16), text_color=theme.TEXTO_SUTIL,
             anchor="w", wraplength=680, justify="left",
         ).pack(fill="x", padx=28, pady=(14, 4))
         ctk.CTkLabel(
@@ -205,10 +248,10 @@ class _BaseTelaNova:
             ).pack(fill="x", padx=16, pady=(12, 4))
         return quadro
 
-    def linha(self, quadro, texto, negrito=False):
+    def linha(self, quadro, texto, negrito=False, tamanho=16):
         ctk.CTkLabel(
             quadro, text=texto,
-            font=("Segoe UI", 16, "bold" if negrito else "normal"),
+            font=("Segoe UI", tamanho, "bold" if negrito else "normal"),
             text_color=theme.TEXTO, anchor="w",
             wraplength=620, justify="left",
         ).pack(fill="x", padx=16, pady=2)
@@ -708,6 +751,7 @@ class TelaMedicoesPrenatais(_BaseTelaNova):
     SUBTITULO = "Pressão arterial e peso ao longo da gestação."
     FONTE = ("medicoes_prenatais (registrado_em, semana_gestacional, "
              "peso_kg, pressao_sistolica, pressao_diastolica).")
+    FONTE_SIMPLES = "Medidas pré-natais registradas no banco."
 
     def montar(self):
         self.titulo()
@@ -743,9 +787,9 @@ class TelaMedicoesPrenatais(_BaseTelaNova):
         self.linha(card, "Frequência cardíaca, saturação e temperatura "
                          "não ficam guardadas na tabela de medições — os "
                          "valores abaixo são só demonstração: FC 72 bpm, "
-                         "SpO₂ 99%, temperatura 36,5 °C.")
+                         "SpO₂ 99%, temperatura 36,5 °C.", tamanho=18)
         self.linha(card, "Para guardar esses sinais de verdade, o banco "
-                         "precisa ser ajustado.")
+                         "precisa ser ajustado.", tamanho=18)
         self.fonte()
 
 
@@ -816,6 +860,7 @@ class TelaIndicadoresAnalises(_BaseTelaNova):
     FONTE = ("gestantes (semanas_gestacao, risco), consultas (status), "
              "alertas (prioridade) + views "
              "v_indicadores_prenatal_demo e v_indicadores_neonatais_demo.")
+    FONTE_SIMPLES = "Dados das gestantes vinculadas a você, lidos do banco."
 
     def montar(self):
         self.titulo()
@@ -844,9 +889,18 @@ class TelaIndicadoresAnalises(_BaseTelaNova):
         ax1.bar(contagem.index.astype(str), contagem.values, color=ROSA)
         self.rotulos_barras(ax1, contagem.values)
         ax1.set_ylabel("Gestantes"); ax1.set_title("Por trimestre")
-        ax2.bar(contagem_risco.index, contagem_risco.values, color=ROSA_CLARO)
-        self.rotulos_barras(ax2, contagem_risco.values)
-        ax2.set_ylabel("Gestantes"); ax2.set_title("Por risco")
+        if dados is not None and sum(dados["risco"].values()) == 0:
+            # Sem risco no banco: diz isso no gráfico em vez de
+            # mostrar barras zeradas ou números inventados.
+            ax2.text(0.5, 0.5, "Sem dados de risco\nno banco.",
+                     ha="center", va="center", transform=ax2.transAxes,
+                     fontsize=13)
+            ax2.set_title("Por risco")
+        else:
+            ax2.bar(contagem_risco.index, contagem_risco.values,
+                    color=ROSA_CLARO)
+            self.rotulos_barras(ax2, contagem_risco.values)
+            ax2.set_ylabel("Gestantes"); ax2.set_title("Por risco")
         fig.tight_layout(rect=[0, 0, 1, 0.93])
         self.grafico(card, fig, fb1)
         card = self.card("Consultas por status e alertas por prioridade")
@@ -872,37 +926,53 @@ class TelaIndicadoresAnalises(_BaseTelaNova):
         ax2.set_ylabel("Alertas"); ax2.set_title("Alertas por prioridade")
         fig.tight_layout(rect=[0, 0, 1, 0.93])
         self.grafico(card, fig, fb_cons + " " + fb_alert)
-        card = self.card("Indicadores das views")
+        card = self.card("Resumo")
         if dados is not None:
-            self.linha(card, f"v_indicadores_prenatal_demo: "
-                             f"{dados['total_gestantes']} gestantes em "
-                             f"acompanhamento, {dados['alto_risco']} em "
-                             f"alto risco.")
+            self.linha(card, f"{dados['total_gestantes']} gestantes em "
+                             "acompanhamento.", negrito=True, tamanho=18)
+            if dados.get("alto_risco") is not None:
+                self.linha(card, f"{dados['alto_risco']} em alto risco.",
+                           tamanho=18)
+            else:
+                self.linha(card, "Risco não registrado no banco para "
+                                 "essas pacientes.", tamanho=18)
+            if dados.get("consultas_total"):
+                self.linha(card, f"{dados['consultas_total']} consultas "
+                                 "registradas.", tamanho=18)
+            if dados.get("alertas_total"):
+                self.linha(card, f"{dados['alertas_total']} alertas "
+                                 "registrados.", tamanho=18)
             if dados.get("bebes") is not None:
-                self.linha(card, f"v_indicadores_neonatais_demo: "
-                                 f"{dados['bebes']} bebês em acompanhamento "
+                self.linha(card, f"{dados['bebes']} bebês em acompanhamento "
                                  f"pós-parto, "
                                  f"{dados.get('alertas_neo_ativos') or 0} "
-                                 f"alertas ativos.")
+                                 "alertas ativos.", tamanho=18)
             else:
-                self.linha(card, "v_indicadores_neonatais_demo: 1 bebê em "
-                                 "acompanhamento pós-parto, nenhum alerta "
-                                 "ativo.")
+                self.linha(card, "1 bebê em acompanhamento pós-parto, "
+                                 "nenhum alerta ativo.", tamanho=18)
         else:
-            self.linha(card, "v_indicadores_prenatal_demo: 5 gestantes em "
-                             "acompanhamento, 1 em alto risco.")
-            self.linha(card, "v_indicadores_neonatais_demo: 1 bebê em "
-                             "acompanhamento pós-parto, nenhum alerta ativo.")
+            self.linha(card, "5 gestantes em acompanhamento, "
+                             "1 em alto risco.", tamanho=18)
+            self.linha(card, "1 bebê em acompanhamento pós-parto, "
+                             "nenhum alerta ativo.", tamanho=18)
         self.fonte()
 
     def _dados_indicadores(self):
         """Agregados do banco para a profissional, ou None (demonstração).
 
-        Trimestre e risco vêm da tabela gestantes do demo.sql, que o
-        seed grava com as 88 gestantes (observações [DEMO-PRE-SEED-*]).
+        Mesma base do Painel Coletivo: as gestantes vinculadas à
+        profissional logada (usuarios + dados_gestacao + consultas
+        com vínculo). Antes esta tela lia a tabela gestantes do
+        demo.sql, que nem sempre existe no banco do app — e aí caía
+        na demonstração fixa de 5 gestantes mesmo com 88 vinculadas.
+        O trimestre deriva da concepção/parto, como no painel.
+        O risco não existe nas tabelas do app: ele vem da tabela
+        gestantes do demo.sql quando ela existe (o seed grava as 88
+        lá, e a cria quando falta); sem ela, o gráfico de risco
+        mostra que não há dados, em vez de números inventados.
         Consultas e alertas vêm das tabelas do app, só das pacientes
-        vinculadas à profissional logada. Sem banco, sem login real,
-        sem tabela ou sem linha, volta a demonstração fixa de antes.
+        vinculadas. Sem banco, sem login real ou sem paciente
+        vinculada, volta a demonstração fixa de antes.
         """
         if self.perfil != "profissional":
             return None
@@ -910,40 +980,44 @@ class TelaIndicadoresAnalises(_BaseTelaNova):
         if profissional_id is None:
             return None
         try:
-            from repositorio_engajamento import RepositorioEngajamento
+            from repositorio_clinico import RepositorioClinico
 
-            repo = RepositorioEngajamento()
-            linhas = repo.fetch_all(
-                "SELECT semanas_gestacao, risco FROM gestantes "
-                "WHERE observacoes LIKE '[DEMO-PRE-SEED-%'"
-            )
+            repo = RepositorioClinico()
+            pacientes = repo.listar_pacientes_profissional(profissional_id)
         except Exception:
             return None
-        if not linhas:
+        if not pacientes:
             return None
         trimestre = {"1º tri": 0, "2º tri": 0, "3º tri": 0}
-        risco = {"Baixo": 0, "Médio": 0, "Alto": 0}
-        for linha in linhas:
-            semanas = linha.get("semanas_gestacao")
-            if semanas is not None:
-                try:
-                    semanas = int(semanas)
-                except (TypeError, ValueError):
-                    semanas = None
+        for paciente in pacientes:
+            semanas = _semanas_gestacao(paciente)
             if semanas is not None:
                 chave = ("1º tri" if semanas <= 13
                          else "2º tri" if semanas <= 27 else "3º tri")
                 trimestre[chave] += 1
-            rotulo_risco = (linha.get("risco") or "").strip()
-            if rotulo_risco in risco:
-                risco[rotulo_risco] += 1
+        risco = {"Baixo": 0, "Médio": 0, "Alto": 0}
+        nomes = {(p.get("nome") or "").strip().lower() for p in pacientes}
+        try:
+            linhas = repo.fetch_all(
+                "SELECT nome, risco FROM gestantes "
+                "WHERE observacoes LIKE '[DEMO-PRE-SEED-%'"
+            )
+            for linha in linhas or []:
+                if (linha.get("nome") or "").strip().lower() in nomes:
+                    rotulo = (linha.get("risco") or "").strip()
+                    if rotulo in risco:
+                        risco[rotulo] += 1
+        except Exception:
+            pass
         dados = {
             "trimestre": trimestre,
             "risco": risco,
-            "total_gestantes": len(linhas),
-            "alto_risco": risco["Alto"],
+            "total_gestantes": len(pacientes),
+            "alto_risco": risco["Alto"] if sum(risco.values()) else None,
             "consultas": None,
             "alertas": None,
+            "consultas_total": 0,
+            "alertas_total": 0,
             "bebes": None,
             "alertas_neo_ativos": None,
         }
@@ -961,6 +1035,7 @@ class TelaIndicadoresAnalises(_BaseTelaNova):
             if contagem:
                 dados["consultas"] = dict(
                     sorted(contagem.items(), key=lambda kv: -kv[1]))
+                dados["consultas_total"] = sum(contagem.values())
         except Exception:
             pass
         try:
@@ -975,6 +1050,7 @@ class TelaIndicadoresAnalises(_BaseTelaNova):
             if contagem:
                 dados["alertas"] = dict(
                     sorted(contagem.items(), key=lambda kv: -kv[1]))
+                dados["alertas_total"] = sum(contagem.values())
         except Exception:
             pass
         try:

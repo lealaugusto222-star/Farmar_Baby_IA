@@ -553,10 +553,10 @@ class TelaDashboardProfissional:
         ctk.CTkLabel(
             card_ranking,
             text="Ranking de sintomas registrados",
-            font=("Arial", 14, "bold"),
+            font=("Arial", 18, "bold"),
             text_color=self.COR_TITULO,
             anchor="w",
-        ).pack(fill="x", padx=15, pady=(12, 5))
+        ).pack(fill="x", padx=15, pady=(14, 6))
         if ranking:
             for posicao, (sintoma, frequencia) in enumerate(
                 ranking.most_common(10),
@@ -565,15 +565,15 @@ class TelaDashboardProfissional:
                 ctk.CTkLabel(
                     card_ranking,
                     text=f"{posicao}. {sintoma} — {frequencia} registro(s)",
-                    font=("Arial", 11),
+                    font=("Arial", 15),
                     text_color=self.COR_TEXTO,
                     anchor="w",
-                ).pack(fill="x", padx=16, pady=3)
+                ).pack(fill="x", padx=16, pady=5)
         else:
             ctk.CTkLabel(
                 card_ranking,
                 text="Nenhum sintoma registrado no diário das pacientes vinculadas.",
-                font=("Arial", 11),
+                font=("Arial", 14),
                 text_color=self.COR_TEXTO,
                 anchor="w",
             ).pack(fill="x", padx=16, pady=(2, 12))

@@ -1202,6 +1202,42 @@ class Seed:
     # --------------------------------------- tabelas demo (demo.sql)
     def popular_gestantes_demo(self):
         """Tabela gestantes do demo.sql (usada pelas views de indicadores)."""
+        if "gestantes" not in self.tabelas:
+            # O banco do app nem sempre tem as tabelas do demo.sql: cria
+            # a tabela demo (só dados fictícios) para o gráfico de risco
+            # dos Indicadores ter de onde ler. Se a criação falhar, o
+            # seed continua sem ela — só o risco fica sem dados.
+            if self.dry_run:
+                self.avisar(
+                    "tabela gestantes (demo.sql) não existe — seria "
+                    "criada com as 88 gestantes."
+                )
+                return {}
+            try:
+                cursor = self.conn.execute(
+                    "CREATE TABLE IF NOT EXISTS gestantes ("
+                    "id_gestante INT AUTO_INCREMENT PRIMARY KEY, "
+                    "nome VARCHAR(255) NOT NULL, idade INT, "
+                    "telefone VARCHAR(30), semanas_gestacao INT, "
+                    "risco VARCHAR(20), pressao_arterial VARCHAR(20), "
+                    "peso_kg DECIMAL(5,2), observacoes TEXT, "
+                    "id_profissional_responsavel INT NULL"
+                    ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+                )
+                cursor.close()
+                self.tabelas.add("gestantes")
+                self.colunas["gestantes"] = {
+                    "id_gestante", "nome", "idade", "telefone",
+                    "semanas_gestacao", "risco", "pressao_arterial",
+                    "peso_kg", "observacoes",
+                    "id_profissional_responsavel",
+                }
+            except Exception as erro:  # noqa: BLE001 - sem a tabela, segue
+                self.avisar(
+                    "não consegui criar a tabela gestantes (demo.sql): "
+                    f"{erro} — o gráfico de risco vai ficar sem dados."
+                )
+                return {}
         if not self.tem("gestantes", "nome", "idade", "semanas_gestacao",
                         "risco"):
             self.avisar(

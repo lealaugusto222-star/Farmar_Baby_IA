@@ -54,6 +54,7 @@ _SINAIS_CRITICOS = (
 # existiam em graficos_farmar_baby.py (ROSA / ROSA_CLARO / CINZA).
 ROSA = "#C65378"
 ROSA_CLARO = "#D7658A"
+ROSA_BEM_CLARO = "#E8A7BC"  # terceira fatia da rosca — rosa claro da identidade
 CINZA_APOIO = "#8A99A8"  # segunda série (ex.: diastólica) — nunca azul
 COR_GRADE = "#E5E7EB"
 LARGURA_LINHA = 2
@@ -427,25 +428,50 @@ def grafico_distribuicao_por_trimestre(gestantes: Any) -> Figure:
     contagens = pd.Series(trimestres, dtype="string").value_counts().reindex(
         ["1º trimestre", "2º trimestre", "3º trimestre"], fill_value=0
     )
-    figura = Figure(figsize=(6, 5), constrained_layout=True)
+    figura = Figure(figsize=(6, 5.4))
     eixo = figura.subplots()
     valores = contagens[contagens > 0]
     if valores.empty:
         eixo.text(0.5, 0.5, "Sem dados de trimestre", ha="center", va="center", transform=eixo.transAxes)
     else:
-        cores = [ROSA, ROSA_CLARO, CINZA_APOIO][: len(valores)]
+        # Três tons de rosa da identidade (antes a 3ª fatia era cinza).
+        cores = [ROSA, ROSA_CLARO, ROSA_BEM_CLARO][: len(valores)]
+        total = float(valores.sum())
+
+        def _rotulo_pct(pct):
+            # Fatia pequena demais para o número caber dentro: sem
+            # rótulo interno — a % vai junto ao nome, fora da rosca.
+            return "" if pct < 8 else f"{pct:.0f}%"
+
+        rotulos = []
+        for nome, valor in valores.items():
+            pct = 100.0 * valor / total
+            rotulos.append(
+                f"{nome} ({pct:.0f}%)" if pct < 8 else nome
+            )
         _, textos, autotextos = eixo.pie(
             valores.values,
-            labels=valores.index,
-            autopct="%1.0f%%",
+            labels=rotulos,
+            autopct=_rotulo_pct,
+            # Centro da faixa da rosca (anel de 0,58 a 1,0): antes o
+            # padrão 0,6 deixava o % na borda interna do anel,
+            # parecendo deslocado da fatia.
+            pctdistance=0.79,
             startangle=90,
             colors=cores,
             wedgeprops={"width": 0.42, "edgecolor": "white"},
         )
         for texto in list(textos) + list(autotextos):
             texto.set_fontsize(13)
+        for autotexto in autotextos:
+            autotexto.set_fontweight("bold")
         eixo.axis("equal")
-    eixo.set_title("Gestantes por trimestre", fontsize=15)
+    # Título como suptitle com reserva no topo (mesmo padrão dos outros
+    # gráficos): o set_title do eixo deixava "Gestantes por trimestre"
+    # cortado na borda de cima do card no Painel Coletivo.
+    figura.suptitle("Gestantes por trimestre", fontsize=17, fontweight="bold",
+                    color="#0F172A", y=0.98)
+    figura.tight_layout(rect=[0, 0, 1, 0.90])
     return figura
 
 
