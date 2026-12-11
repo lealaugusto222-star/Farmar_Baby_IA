@@ -164,10 +164,10 @@ DEMO_FETAL = pd.DataFrame(
 )
 DEMO_CONSULTAS = pd.DataFrame(
     [
-        {"tipo": "Pré-natal de Rotina", "status": "Confirmada"},
+        {"tipo": "Pré-natal de Rotina", "status": "Concluída"},
         {"tipo": "Avaliação de Pressão Arterial", "status": "Agendada"},
         {"tipo": "Consulta de Enfermagem Obstétrica", "status": "Agendada"},
-        {"tipo": "Retorno Alto Risco", "status": "Confirmada"},
+        {"tipo": "Retorno Alto Risco", "status": "Concluída"},
         {"tipo": "Ultrassonografia Morfológica", "status": "Agendada"},
     ]
 )
@@ -337,6 +337,21 @@ class _BaseTelaNova:
         for i, valor in enumerate(valores):
             eixo.text(i, valor + 0.05, str(int(valor)), ha="center",
                       va="bottom", fontsize=13)
+
+    @staticmethod
+    def _serie_completa(serie, categorias):
+        """Série com todas as categorias, na ordem dada, zero onde falta.
+
+        Sem isso, uma categoria zerada some do gráfico e uma só
+        categoria vira um bloco único ocupando o gráfico inteiro.
+        """
+        return serie.reindex(categorias, fill_value=0)
+
+    @staticmethod
+    def _folga_topo(eixo, valores):
+        """Folga no eixo y para o rótulo da maior barra não cortar."""
+        topo = max(valores) if len(valores) else 0
+        eixo.set_ylim(0, topo * 1.15 if topo else 1)
 
 
 # ------------------------------------------------------- 1. Diário
@@ -906,23 +921,38 @@ class TelaIndicadoresAnalises(_BaseTelaNova):
         card = self.card("Consultas por status e alertas por prioridade")
         fig = self.figura("Consultas por status e alertas por prioridade")
         ax1, ax2 = fig.subplots(1, 2)
+        # Categorias fixas, inclusive com zero: os status que o banco
+        # usa (agendado/concluido/cancelado, ver _dados_indicadores) e
+        # as três prioridades de alerta. Sem isso, uma categoria zerada
+        # some e uma só categoria vira um bloco único no gráfico.
+        categorias_consultas = ["Agendada", "Concluída", "Cancelada"]
         if dados is not None and dados.get("consultas"):
-            contagem = pd.Series(dados["consultas"])
+            contagem = self._serie_completa(
+                pd.Series(dados["consultas"]), categorias_consultas)
             fb_cons = "; ".join(f"{k}: {v}" for k, v in contagem.items())
         else:
-            contagem = DEMO_CONSULTAS["status"].value_counts()
-            fb_cons = "Consultas: Confirmada 2, Agendada 3."
-        ax1.bar(contagem.index, contagem.values, color=ROSA)
+            contagem = self._serie_completa(
+                DEMO_CONSULTAS["status"].value_counts(),
+                categorias_consultas)
+            fb_cons = "Consultas: Agendada 3, Concluída 2, Cancelada 0."
+        ax1.bar(contagem.index, contagem.values, color=ROSA, width=0.55)
         self.rotulos_barras(ax1, contagem.values)
+        self._folga_topo(ax1, contagem.values)
         ax1.set_ylabel("Consultas"); ax1.set_title("Consultas por status")
+        categorias_alertas = ["Alta", "Média", "Baixa"]
         if dados is not None and dados.get("alertas"):
-            contagem = pd.Series(dados["alertas"])
+            contagem = self._serie_completa(
+                pd.Series(dados["alertas"]), categorias_alertas)
             fb_alert = "; ".join(f"{k}: {v}" for k, v in contagem.items())
         else:
-            contagem = DEMO_ALERTAS["prioridade"].value_counts()
+            contagem = self._serie_completa(
+                DEMO_ALERTAS["prioridade"].value_counts(),
+                categorias_alertas)
             fb_alert = "Alertas: Alta 1, Média 1, Baixa 1."
-        ax2.bar(contagem.index, contagem.values, color=ROSA_CLARO)
+        ax2.bar(contagem.index, contagem.values, color=ROSA_CLARO,
+                width=0.55)
         self.rotulos_barras(ax2, contagem.values)
+        self._folga_topo(ax2, contagem.values)
         ax2.set_ylabel("Alertas"); ax2.set_title("Alertas por prioridade")
         fig.tight_layout(rect=[0, 0, 1, 0.93])
         self.grafico(card, fig, fb_cons + " " + fb_alert)
