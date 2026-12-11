@@ -1,0 +1,767 @@
+"""Farmar Baby — Telas novas (branch telas-novas).
+
+Módulo novo, no padrão CustomTkinter do projeto (theme.py /
+ui_components.py): cada tela nova é uma classe, todas marcadas como
+NOVAS, com a fonte no banco em cada tela, dados fictícios de
+demonstração quando o MySQL não está disponível e o aviso de que o
+conteúdo não é orientação médica.
+
+Fonte das tabelas (verificada na main: farmar_baby_demo.sql +
+migrations/persistencia_clinica.py e diario_e_engajamento.py):
+- Diario Gestacional: diario_gestacional (versão da migration
+  diario_e_engajamento.py) + sintomas + registro_sintomas
+- Tarefas e Checklist: tarefas_gestante
+- Orientações Personalizadas: orientacoes_profissionais +
+  view v_orientacoes_personalizadas_demo
+- Exames Laboratoriais: exames_laboratoriais
+- Acompanhamento Fetal: acompanhamentos_fetais
+- Medições Pré-natais: medicoes_prenatais
+- Pós-parto e Bebês: pacientes_pos_parto_demo, bebes_demo,
+  alertas_neonatais_demo
+- Conteúdos Educativos e Recursos: conteudos_educativos (+demo),
+  recursos_organizacoes_demo
+- Indicadores e Análises: gestantes, consultas, alertas +
+  views v_indicadores_prenatal_demo e v_indicadores_neonatais_demo
+- Locais e Profissionais: locais_atendimento, profissionais
+
+Divergências que este módulo NÃO esconde:
+1. medicoes_prenatais NÃO tem frequência cardíaca, saturação de
+   oxigênio nem temperatura. Os valores desses três sinais nesta tela
+   são apenas demonstração e estão marcados como tal; para guardá-los
+   no MySQL seria preciso adicionar colunas à tabela.
+2. O diario_gestacional do farmar_baby_demo.sql tem colunas
+   diferentes das da migration diario_e_engajamento.py; aqui vale a
+   versão da migration, que é a do app.
+3. O arquivo farmar_baby_mysql.sql é local e não está no GitHub.
+
+Os gráficos usam pandas + matplotlib (já em requirements.txt) com
+FigureCanvasTkAgg, com fallback para texto/tabela quando o TkAgg
+não estiver disponível. O arquivo graficos_farmar_baby.py, copiado
+nesta branch, gera os mesmos gráficos como PNGs (python
+graficos_farmar_baby.py) — ele usa o backend Agg e por isso NÃO é
+importado por este módulo.
+"""
+
+import customtkinter as ctk
+import pandas as pd
+
+import theme
+from recomendacoes import (
+    buscar_recomendacao,
+    recomendacao_principal,
+    texto_orientacao_generica,
+)
+from ui_components import definir_quadro_ativo
+
+try:
+    from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
+    from matplotlib.figure import Figure
+except Exception:  # matplotlib sem TkAgg: telas seguem com texto/tabela
+    FigureCanvasTkAgg = None
+    Figure = None
+
+AVISO_DEMO = (
+    "Dados fictícios de demonstração. Não são medições reais "
+    "nem orientação médica."
+)
+AVISO_MEDICO = (
+    "Em dúvida clínica, procure a equipe de pré-natal; "
+    "em urgência, procure atendimento imediatamente."
+)
+
+# ------------------------------------------------------------- dados demo
+# Mesmos valores fictícios de graficos_farmar_baby.py (5 gestantes).
+DEMO_GESTANTES = pd.DataFrame(
+    [
+        {"nome": "Ana Paula Silva", "idade": 27, "semanas_gestacao": 24,
+         "risco": "Baixo", "peso_kg": 64.50, "pressao": "110/70"},
+        {"nome": "Beatriz Santos", "idade": 31, "semanas_gestacao": 32,
+         "risco": "Médio", "peso_kg": 72.30, "pressao": "130/85"},
+        {"nome": "Camila Oliveira", "idade": 24, "semanas_gestacao": 16,
+         "risco": "Baixo", "peso_kg": 59.80, "pressao": "115/75"},
+        {"nome": "Daniela Souza", "idade": 35, "semanas_gestacao": 36,
+         "risco": "Alto", "peso_kg": 78.40, "pressao": "140/90"},
+        {"nome": "Eduarda Pereira", "idade": 29, "semanas_gestacao": 20,
+         "risco": "Baixo", "peso_kg": 63.00, "pressao": "110/70"},
+    ]
+)
+# medicoes_prenatais: só as colunas que existem de verdade.
+DEMO_MEDICOES = pd.DataFrame(
+    [
+        {"semana": 20, "peso_kg": 62.0, "sistolica": 110, "diastolica": 70},
+        {"semana": 22, "peso_kg": 62.8, "sistolica": 112, "diastolica": 72},
+        {"semana": 24, "peso_kg": 63.5, "sistolica": 110, "diastolica": 70},
+        {"semana": 26, "peso_kg": 64.5, "sistolica": 115, "diastolica": 75},
+        {"semana": 28, "peso_kg": 65.2, "sistolica": 118, "diastolica": 76},
+        {"semana": 30, "peso_kg": 66.0, "sistolica": 120, "diastolica": 78},
+        {"semana": 32, "peso_kg": 67.1, "sistolica": 122, "diastolica": 80},
+    ]
+)
+DEMO_FETAL = pd.DataFrame(
+    [
+        {"semana": 20, "bpm": 140, "peso_g": 300, "comprimento_cm": 25.0,
+         "percentil": 50},
+        {"semana": 24, "bpm": 145, "peso_g": 600, "comprimento_cm": 30.0,
+         "percentil": 55},
+        {"semana": 28, "bpm": 142, "peso_g": 1000, "comprimento_cm": 35.0,
+         "percentil": 60},
+        {"semana": 32, "bpm": 138, "peso_g": 1700, "comprimento_cm": 40.0,
+         "percentil": 58},
+    ]
+)
+DEMO_CONSULTAS = pd.DataFrame(
+    [
+        {"tipo": "Pré-natal de Rotina", "status": "Confirmada"},
+        {"tipo": "Avaliação de Pressão Arterial", "status": "Agendada"},
+        {"tipo": "Consulta de Enfermagem Obstétrica", "status": "Agendada"},
+        {"tipo": "Retorno Alto Risco", "status": "Confirmada"},
+        {"tipo": "Ultrassonografia Morfológica", "status": "Agendada"},
+    ]
+)
+DEMO_ALERTAS = pd.DataFrame(
+    [
+        {"titulo": "Pressão arterial elevada", "prioridade": "Alta"},
+        {"titulo": "Monitoramento de pressão", "prioridade": "Média"},
+        {"titulo": "Exame morfológico próximo", "prioridade": "Baixa"},
+    ]
+)
+SINTOMAS_CATALOGO = [
+    "Náuseas", "Cansaço", "Dor nas costas", "Insônia",
+    "Azia", "Inchaço", "Ansiedade",
+]
+
+
+# ------------------------------------------------------------------ base
+class _BaseTelaNova:
+    """Utilidades comuns às telas novas (título, fonte, aviso, cards)."""
+
+    TITULO = "Tela nova"
+    SUBTITULO = ""
+    FONTE = ""
+
+    def __init__(self, painel, usuario=None, perfil="gestante"):
+        self.painel = painel
+        self.usuario = usuario
+        self.perfil = perfil if perfil in ("gestante", "profissional") else "gestante"
+        self.montar()
+
+    def montar(self):
+        raise NotImplementedError
+
+    # -- componentes ------------------------------------------------
+    def titulo(self):
+        ctk.CTkLabel(
+            self.painel, text=f"{self.TITULO}  •  NOVA",
+            font=("Segoe UI", 30, "bold"), text_color=theme.TEXTO,
+            anchor="w",
+        ).pack(fill="x", padx=28, pady=(20, 0))
+        if self.SUBTITULO:
+            ctk.CTkLabel(
+                self.painel, text=self.SUBTITULO,
+                font=("Segoe UI", 15), text_color=theme.TEXTO_SUTIL,
+                anchor="w", wraplength=680, justify="left",
+            ).pack(fill="x", padx=28, pady=(4, 0))
+        ctk.CTkLabel(
+            self.painel, text=AVISO_DEMO,
+            font=("Segoe UI", 13, "bold"), text_color="#805b13",
+            fg_color="#fff8ed", corner_radius=8, padx=12, pady=8,
+            wraplength=680, justify="left", anchor="w",
+        ).pack(fill="x", padx=28, pady=(10, 0))
+
+    def fonte(self):
+        ctk.CTkLabel(
+            self.painel,
+            text=f"Fonte no banco: {self.FONTE}",
+            font=("Segoe UI", 13), text_color=theme.TEXTO_SUTIL,
+            anchor="w", wraplength=680, justify="left",
+        ).pack(fill="x", padx=28, pady=(14, 4))
+        ctk.CTkLabel(
+            self.painel, text=AVISO_MEDICO,
+            font=("Segoe UI", 13), text_color=theme.TEXTO_SUTIL,
+            anchor="w", wraplength=680, justify="left",
+        ).pack(fill="x", padx=28, pady=(0, 18))
+
+    def card(self, titulo=None):
+        quadro = ctk.CTkFrame(
+            self.painel, fg_color=theme.SUPERFICIE,
+            border_color=theme.BORDA, border_width=1,
+            corner_radius=theme.RAIO_CARD,
+        )
+        quadro.pack(fill="x", padx=28, pady=6)
+        if titulo:
+            ctk.CTkLabel(
+                quadro, text=titulo, font=("Segoe UI", 17, "bold"),
+                text_color=theme.TEXTO, anchor="w",
+            ).pack(fill="x", padx=16, pady=(12, 4))
+        return quadro
+
+    def linha(self, quadro, texto, negrito=False):
+        ctk.CTkLabel(
+            quadro, text=texto,
+            font=("Segoe UI", 14, "bold" if negrito else "normal"),
+            text_color=theme.TEXTO, anchor="w",
+            wraplength=620, justify="left",
+        ).pack(fill="x", padx=16, pady=2)
+
+    def grafico(self, quadro, figura, texto_fallback):
+        """Embute a figura com FigureCanvasTkAgg, ou texto se indisponível.
+
+        A figura é ajustada para a largura real do card, para não ser
+        cortada na direita em janelas mais estreitas ou com escala de
+        exibição do Windows maior que 100%.
+        """
+        if FigureCanvasTkAgg is None or figura is None:
+            ctk.CTkLabel(
+                quadro, text=texto_fallback,
+                font=("Segoe UI", 14), text_color=theme.TEXTO_SUTIL,
+                anchor="w", wraplength=620, justify="left",
+            ).pack(fill="x", padx=16, pady=(4, 12))
+            return
+        try:
+            for eixo in figura.get_axes():
+                eixo.tick_params(labelsize=12)
+                eixo.set_xlabel(eixo.get_xlabel(), fontsize=12)
+                eixo.set_ylabel(eixo.get_ylabel(), fontsize=12)
+                eixo.set_title(eixo.get_title(), fontsize=12)
+            canvas = FigureCanvasTkAgg(figura, master=quadro)
+            canvas.draw()
+            widget = canvas.get_tk_widget()
+            widget.pack(fill="both", expand=True, padx=8, pady=8)
+            self._ajustar_largura_grafico(quadro, figura, canvas)
+        except Exception:
+            ctk.CTkLabel(
+                quadro, text=texto_fallback,
+                font=("Segoe UI", 14), text_color=theme.TEXTO_SUTIL,
+                anchor="w", wraplength=620, justify="left",
+            ).pack(fill="x", padx=16, pady=(4, 12))
+
+    @staticmethod
+    def _ajustar_largura_grafico(quadro, figura, canvas):
+        """Encolhe a figura se ela for mais larga que o card.
+
+        Só encolhe, nunca amplia; só age quando a diferença passa de
+        5 px, para não entrar em ciclo com o <Configure> do canvas.
+        O ajuste é reagendado no <Configure> do card, então vale
+        também quando a janela é redimensionada.
+        """
+        estado = {"agendado": False}
+
+        def ajustar():
+            estado["agendado"] = False
+            try:
+                if not quadro.winfo_exists():
+                    return
+                quadro.update_idletasks()
+                disponivel = quadro.winfo_width() - 16  # padx do canvas
+                if disponivel <= 1:
+                    return
+                largura_px = figura.get_size_inches()[0] * figura.dpi
+                if largura_px - disponivel > 5:
+                    altura_pol = figura.get_size_inches()[1]
+                    figura.set_size_inches(disponivel / figura.dpi,
+                                           altura_pol)
+                    canvas.draw_idle()
+            except Exception:
+                pass
+
+        def agendar(_evento=None):
+            if not estado["agendado"]:
+                estado["agendado"] = True
+                try:
+                    quadro.after_idle(ajustar)
+                except Exception:
+                    # Quadro já destruído (troca de tela): nada a ajustar.
+                    estado["agendado"] = False
+
+        quadro.bind("<Configure>", agendar, add="+")
+        agendar()
+
+    @staticmethod
+    def figura(titulo):
+        fig = Figure(figsize=(8, 3.6))
+        fig.suptitle(titulo, fontsize=13, color="#0F172A")
+        return fig
+
+
+# ------------------------------------------------------- 1. Diário
+class TelaDiarioGestacional(_BaseTelaNova):
+    TITULO = "Diário Gestacional"
+    SUBTITULO = "Registros por data: semana gestacional, sono, humor, disposição, sintomas e alerta crítico."
+    FONTE = ("diario_gestacional (data_registro, semana_gestacional, "
+             "horas_sono, humor, disposicao, observacoes, "
+             "alerta_critico_acionado) + sintomas (nome, categoria) + "
+             "registro_sintomas (id_diario, id_sintoma). "
+             "Versão da migration diario_e_engajamento.py.")
+
+    def montar(self):
+        self.titulo()
+        catalogo = self.card("Catálogo de sintomas — sintomas")
+        self.linha(catalogo, " • ".join(SINTOMAS_CATALOGO))
+        registros = [
+            ("12/11/2026", "24ª semana", "7,5 h de sono", "Bem",
+             "Disposta", "Náuseas, Cansaço", "Sem alerta crítico"),
+            ("10/11/2026", "24ª semana", "6,0 h de sono", "Ansiosa",
+             "Cansada", "Insônia, Ansiedade", "Sem alerta crítico"),
+            ("08/11/2026", "23ª semana", "8,0 h de sono", "Bem",
+             "Disposta", "Dor nas costas", "Sem alerta crítico"),
+        ]
+        for data, semana, sono, humor, disp, sintomas, alerta in registros:
+            card = self.card(f"{data} — {semana}")
+            self.linha(card, f"Sono: {sono}  •  Humor: {humor}  •  Disposição: {disp}")
+            self.linha(card, f"Sintomas: {sintomas}")
+            self.linha(card, alerta)
+            self.linha(card, "Observações: registro de demonstração.")
+        self.fonte()
+
+
+# ------------------------------------------------------ 2. Tarefas
+class TelaTarefasChecklist(_BaseTelaNova):
+    TITULO = "Tarefas e Checklist"
+    SUBTITULO = "Tarefas da gestante, com prazo e conclusão."
+    FONTE = "tarefas_gestante (descricao, prazo, concluida)."
+
+    def montar(self):
+        self.titulo()
+        tarefas = [
+            ("Fazer exame de sangue (hemograma)", "20/11/2026", True),
+            ("Tomar vacina dTpa", "25/11/2026", False),
+            ("Agendar ultrassonografia morfológica", "02/12/2026", False),
+            ("Levar caderneta da gestante na consulta", "15/11/2026", True),
+            ("Separar documentos para o plano de parto", "10/12/2026", False),
+        ]
+        card = self.card("Checklist — por gestante")
+        for descricao, prazo, concluida in tarefas:
+            marca = "✓ Concluída" if concluida else "○ Pendente"
+            self.linha(card, f"{marca}  •  {descricao}  •  Prazo: {prazo}")
+        self.linha(card, "Marcar uma tarefa como concluída atualiza "
+                         "tarefas_gestante.concluida no banco.")
+        self.fonte()
+
+
+# -------------------------------------------------- 3. Orientações
+class TelaOrientacoesPersonalizadas(_BaseTelaNova):
+    TITULO = "Orientações Personalizadas"
+    SUBTITULO = "Orientações do profissional, por trimestre e risco."
+    FONTE = ("orientacoes_profissionais (texto, criado_em) + view "
+             "v_orientacoes_personalizadas_demo (trimestre/risco).")
+
+    def montar(self):
+        self.titulo()
+        self._cartao_recomendacao()
+        orientacoes = [
+            ("2º trimestre • Risco Baixo",
+             "Manter caminhada leve e hidratação ao longo do dia. "
+             "Confirmar a prática de exercícios com o pré-natalista.",
+             "10/11/2026"),
+            ("2º trimestre • Risco Médio",
+             "Aferir a pressão arterial duas vezes por semana e anotar "
+             "os valores para mostrar na próxima consulta.",
+             "08/11/2026"),
+            ("3º trimestre • Risco Alto",
+             "Repouso relativo e retorno antecipado se houver dor de "
+             "cabeça forte, visão turva ou inchaço repentino.",
+             "05/11/2026"),
+        ]
+        for publico, texto, criado in orientacoes:
+            card = self.card(publico)
+            self.linha(card, texto)
+            self.linha(card, f"Criada em: {criado}")
+        self.fonte()
+
+    def _cartao_recomendacao(self):
+        """Recomendação do diferencial do projeto: dados -> orientação.
+
+        Agrega os sintomas do diário (banco quando disponível, dados
+        de demonstração quando não) e mostra o sintoma mais frequente
+        do período, com uma orientação genérica. Nunca prescreve
+        medicação nem dá diagnóstico; sem registros suficientes, diz
+        isso em vez de inventar. Ver recomendacoes.py.
+        """
+        agregado, fonte = buscar_recomendacao(self.usuario, self.perfil)
+        card = self.card("Recomendações baseadas nos seus dados")
+        if fonte == "banco":
+            origem = (
+                "os registros das gestantes vinculadas a você"
+                if self.perfil == "profissional"
+                else "seus registros do diário"
+            )
+        else:
+            origem = "dados de demonstração"
+        self.linha(card, f"Fonte: {origem}.", negrito=True)
+        topo = recomendacao_principal(agregado)
+        if topo is None:
+            self.linha(
+                card,
+                "Sem registros suficientes para recomendar. Registre o "
+                "diário por alguns dias que a recomendação aparece aqui.",
+            )
+            return
+        if self.perfil == "profissional":
+            gestantes = agregado.get("total_gestantes")
+            if fonte == "banco" and gestantes:
+                alcance = f"entre {gestantes} gestantes vinculadas a você"
+            else:
+                alcance = "entre as gestantes de demonstração"
+            self.linha(
+                card,
+                f"{topo['nome']} foi o sintoma mais registrado {alcance}: "
+                f"{topo['total']} menções.",
+                negrito=True,
+            )
+        else:
+            semanas = topo.get("semanas") or []
+            if len(semanas) > 1:
+                periodo = f", nas semanas {semanas[0]} a {semanas[-1]}"
+            elif len(semanas) == 1:
+                periodo = f", na semana {semanas[0]}"
+            else:
+                periodo = ""
+            self.linha(
+                card,
+                f"{topo['nome']} foi o sintoma mais registrado: "
+                f"{topo['total']} de {agregado['total_registros']} "
+                f"registros{periodo}.",
+                negrito=True,
+            )
+        self.linha(card, texto_orientacao_generica(topo["nome"]))
+        self.linha(
+            card,
+            "Isto é uma sugestão geral a partir dos registros, não é "
+            "diagnóstico nem prescrição de remédio. Em dúvida, converse "
+            "com seu profissional de saúde.",
+        )
+
+
+# -------------------------------------------------------- 4. Exames
+class TelaExamesLaboratoriais(_BaseTelaNova):
+    TITULO = "Exames Laboratoriais"
+    SUBTITULO = "Exames solicitados, coletados e resultados."
+    FONTE = ("exames_laboratoriais (tipo_exame, solicitado_em, "
+             "coletado_em, resultado_textual, resultado_numerico, "
+             "unidade, referencia, status).")
+
+    def montar(self):
+        self.titulo()
+        exames = [
+            ("Hemograma completo", "02/11/2026", "03/11/2026",
+             "Hemoglobina 12,1 g/dL", "g/dL", "12,0 a 16,0", "Concluído"),
+            ("Glicemia de jejum", "02/11/2026", "03/11/2026",
+             "88 mg/dL", "mg/dL", "70 a 99", "Concluído"),
+            ("Ultrassonografia morfológica", "05/11/2026", "—",
+             "Aguardando realização", "—", "—", "Agendado"),
+            ("Exame de urina (EAS)", "02/11/2026", "03/11/2026",
+             "Sem alterações", "—", "—", "Concluído"),
+        ]
+        for tipo, sol, col, res, unid, ref, status in exames:
+            card = self.card(f"{tipo} — {status}")
+            self.linha(card, f"Solicitado em: {sol}  •  Coletado em: {col}")
+            self.linha(card, f"Resultado: {res} ({unid})  •  Referência: {ref}")
+        self.linha(self.card("Atenção"),
+                   "A interpretação dos resultados depende da avaliação "
+                   "profissional. Converse com sua equipe de pré-natal.")
+        self.fonte()
+
+
+# --------------------------------------------------------- 5. Fetal
+class TelaAcompanhamentoFetal(_BaseTelaNova):
+    TITULO = "Acompanhamento Fetal"
+    SUBTITULO = "Batimento, peso estimado, comprimento e percentil por semana."
+    FONTE = ("acompanhamentos_fetais (registrado_em, bpm_fetal, "
+             "peso_estimado_g, comprimento_estimado_cm, "
+             "percentil_estimado, observacoes).")
+
+    def montar(self):
+        self.titulo()
+        card = self.card("BPM fetal e peso estimado — gráfico (pandas/matplotlib)")
+        fig = self.figura("BPM fetal e peso estimado — acompanhamentos_fetais (demo)")
+        ax1, ax2 = fig.subplots(1, 2)
+        ax1.plot(DEMO_FETAL["semana"], DEMO_FETAL["bpm"], marker="o", color="#C65378")
+        ax1.set_xlabel("Semana gestacional"); ax1.set_ylabel("BPM fetal")
+        ax1.set_title("BPM fetal"); ax1.grid(alpha=0.3)
+        ax2.plot(DEMO_FETAL["semana"], DEMO_FETAL["peso_g"], marker="o", color="#D7658A")
+        ax2.set_xlabel("Semana gestacional"); ax2.set_ylabel("Peso estimado (g)")
+        ax2.set_title("Peso estimado fetal"); ax2.grid(alpha=0.3)
+        fig.tight_layout()
+        self.grafico(card, fig,
+                     "BPM fetal: 140, 145, 142 e 138 (semanas 20, 24, 28 e 32). "
+                     "Peso estimado: 300 g, 600 g, 1000 g e 1700 g.")
+        for _, linha in DEMO_FETAL.iterrows():
+            card = self.card(f"Semana {int(linha['semana'])}")
+            self.linha(card, f"BPM fetal: {int(linha['bpm'])}  •  Peso estimado: "
+                             f"{int(linha['peso_g'])} g  •  Comprimento: "
+                             f"{linha['comprimento_cm']} cm  •  Percentil: "
+                             f"{int(linha['percentil'])}")
+        self.fonte()
+
+
+# ------------------------------------------------------ 6. Medições
+class TelaMedicoesPrenatais(_BaseTelaNova):
+    TITULO = "Medições Pré-natais"
+    SUBTITULO = "Pressão arterial e peso ao longo da gestação."
+    FONTE = ("medicoes_prenatais (registrado_em, semana_gestacional, "
+             "peso_kg, pressao_sistolica, pressao_diastolica).")
+
+    def montar(self):
+        self.titulo()
+        card = self.card("Pressão arterial — gráfico (pandas/matplotlib)")
+        fig = self.figura("Pressão arterial — medicoes_prenatais (demo)")
+        ax = fig.subplots()
+        ax.plot(DEMO_MEDICOES["semana"], DEMO_MEDICOES["sistolica"],
+                marker="o", color="#C65378", label="Sistólica")
+        ax.plot(DEMO_MEDICOES["semana"], DEMO_MEDICOES["diastolica"],
+                marker="o", color="#D7658A", label="Diastólica")
+        ax.set_xlabel("Semana gestacional"); ax.set_ylabel("mmHg")
+        ax.legend(); ax.grid(alpha=0.3)
+        fig.tight_layout()
+        self.grafico(card, fig,
+                     "Pressão sistólica: 110 a 122 mmHg; diastólica: 70 a "
+                     "80 mmHg (semanas 20 a 32).")
+        card = self.card("Evolução do peso — gráfico (pandas/matplotlib)")
+        fig = self.figura("Evolução do peso — medicoes_prenatais (demo)")
+        ax = fig.subplots()
+        ax.plot(DEMO_MEDICOES["semana"], DEMO_MEDICOES["peso_kg"],
+                marker="o", color="#C65378")
+        ax.set_xlabel("Semana gestacional"); ax.set_ylabel("Peso (kg)")
+        ax.grid(alpha=0.3)
+        fig.tight_layout()
+        self.grafico(card, fig,
+                     "Peso: 62,0 kg (semana 20) a 67,1 kg (semana 32).")
+        card = self.card("Sinais sem coluna no banco — só demonstração")
+        self.linha(card, "A tabela medicoes_prenatais NÃO tem frequência "
+                         "cardíaca, saturação de oxigênio nem temperatura.")
+        self.linha(card, "Valores abaixo são apenas demonstração e NÃO "
+                         "estão guardados no banco: FC 72 bpm, SpO₂ 98%, "
+                         "temperatura 36,5 °C.")
+        self.linha(card, "Para guardar esses sinais, é preciso adicionar "
+                         "colunas à tabela (ex.: frequencia_cardiaca, "
+                         "saturacao_o2, temperatura_c).")
+        self.fonte()
+
+
+# ------------------------------------------------ 7. Pós-parto e Bebês
+class TelaPosPartoBebes(_BaseTelaNova):
+    TITULO = "Pós-parto e Bebês"
+    SUBTITULO = "Mães no pós-parto, bebês e alertas neonatais."
+    FONTE = ("pacientes_pos_parto_demo, bebes_demo (data_nascimento, "
+             "sexo, peso_nascimento_kg, semanas_gestacao_nascimento, "
+             "alimentacao_declarada), alertas_neonatais_demo.")
+
+    def montar(self):
+        self.titulo()
+        card = self.card("Mãe no pós-parto — demonstração")
+        self.linha(card, "Ana Paula Silva — parto em 20/10/2026 — "
+                         "acompanhamento de risco baixo.")
+        card = self.card("Bebê — bebes_demo")
+        self.linha(card, "Nascimento: 20/10/2026  •  Sexo: feminino")
+        self.linha(card, "Peso ao nascer: 3,2 kg  •  Semanas de gestação "
+                         "ao nascer: 39")
+        self.linha(card, "Alimentação declarada: aleitamento materno "
+                         "exclusivo")
+        self.linha(card, "Idade: calculada a partir de data_nascimento.")
+        card = self.card("Alertas neonatais — alertas_neonatais_demo")
+        self.linha(card, "Nenhum alerta neonatal ativo para este bebê "
+                         "(demonstração).")
+        self.linha(card, "Exemplo de alerta registrado: icterícia leve — "
+                         "prioridade Baixa — resolvido.")
+        self.fonte()
+
+
+# -------------------------------------------- 8. Conteúdos e Recursos
+class TelaConteudosRecursos(_BaseTelaNova):
+    TITULO = "Conteúdos Educativos e Recursos"
+    SUBTITULO = "Conteúdos por trimestre e organizações de apoio."
+    FONTE = ("conteudos_educativos (titulo, resumo, trimestre_alvo, "
+             "fonte) + conteudos_educativos_demo + "
+             "recursos_organizacoes_demo.")
+
+    def montar(self):
+        self.titulo()
+        conteudos = [
+            ("1º trimestre", "Primeiros cuidados na gestação",
+             "O que esperar nas primeiras semanas e quando procurar "
+             "a equipe de pré-natal."),
+            ("2º trimestre", "Alimentação na gestação",
+             "Prioridades alimentares, hidratação e o que evitar."),
+            ("3º trimestre", "Preparando o parto",
+             "Sinais de trabalho de parto e itens para a maternidade."),
+        ]
+        for trimestre, titulo, resumo in conteudos:
+            card = self.card(f"{titulo} — {trimestre}")
+            self.linha(card, resumo)
+        card = self.card("Recursos e organizações — recursos_organizacoes_demo")
+        self.linha(card, "UBS Central — atendimento pré-natal — "
+                         "(00) 0000-0000 (demonstração).")
+        self.linha(card, "Centro de Apoio à Gestante — orientações e "
+                         "grupos — (00) 0000-0000 (demonstração).")
+        self.linha(card, "SAMU: 192  •  Disque Saúde: 136  •  Central de "
+                         "Atendimento à Mulher: 180")
+        self.fonte()
+
+
+# -------------------------------------------- 9. Indicadores
+class TelaIndicadoresAnalises(_BaseTelaNova):
+    TITULO = "Indicadores e Análises"
+    SUBTITULO = "Visão agregada: gestantes, consultas e alertas."
+    FONTE = ("gestantes (semanas_gestacao, risco), consultas (status), "
+             "alertas (prioridade) + views "
+             "v_indicadores_prenatal_demo e v_indicadores_neonatais_demo.")
+
+    def montar(self):
+        self.titulo()
+        card = self.card("Gestantes por trimestre e por risco — gráficos (pandas/matplotlib)")
+        fig = self.figura("Gestantes por trimestre e por risco (demo)")
+        ax1, ax2 = fig.subplots(1, 2)
+        tri = pd.cut(DEMO_GESTANTES["semanas_gestacao"], bins=[0, 13, 27, 42],
+                     labels=["1º tri", "2º tri", "3º tri"])
+        contagem = tri.value_counts().sort_index()
+        ax1.bar(contagem.index.astype(str), contagem.values, color="#C65378")
+        ax1.set_ylabel("Gestantes"); ax1.set_title("Por trimestre")
+        contagem_risco = DEMO_GESTANTES["risco"].value_counts()
+        ax2.bar(contagem_risco.index, contagem_risco.values, color="#D7658A")
+        ax2.set_ylabel("Gestantes"); ax2.set_title("Por risco")
+        fig.tight_layout()
+        self.grafico(card, fig,
+                     "Por trimestre: 0 no 1º, 3 no 2º e 2 no 3º. "
+                     "Por risco: Baixo 3, Médio 1, Alto 1.")
+        card = self.card("Consultas por status e alertas por prioridade — gráficos (pandas/matplotlib)")
+        fig = self.figura("Consultas por status e alertas por prioridade (demo)")
+        ax1, ax2 = fig.subplots(1, 2)
+        contagem = DEMO_CONSULTAS["status"].value_counts()
+        ax1.bar(contagem.index, contagem.values, color="#C65378")
+        ax1.set_ylabel("Consultas"); ax1.set_title("Consultas por status")
+        contagem = DEMO_ALERTAS["prioridade"].value_counts()
+        ax2.bar(contagem.index, contagem.values, color="#D7658A")
+        ax2.set_ylabel("Alertas"); ax2.set_title("Alertas por prioridade")
+        fig.tight_layout()
+        self.grafico(card, fig,
+                     "Consultas: Confirmada 2, Agendada 3. "
+                     "Alertas: Alta 1, Média 1, Baixa 1.")
+        card = self.card("Indicadores das views (demo)")
+        self.linha(card, "v_indicadores_prenatal_demo: 5 gestantes em "
+                         "acompanhamento, 1 em alto risco.")
+        self.linha(card, "v_indicadores_neonatais_demo: 1 bebê em "
+                         "acompanhamento pós-parto, nenhum alerta ativo.")
+        self.fonte()
+
+
+# --------------------------------------- 10. Locais e Profissionais
+class TelaLocaisProfissionais(_BaseTelaNova):
+    TITULO = "Locais e Profissionais"
+    SUBTITULO = "Locais de atendimento e profissionais responsáveis."
+    FONTE = ("locais_atendimento (nome, tipo, endereco, telefone) + "
+             "profissionais (nome, especialidade, "
+             "registro_profissional).")
+
+    def montar(self):
+        self.titulo()
+        locais = [
+            ("UBS Central", "Unidade Básica de Saúde",
+             "Rua das Flores, 100 — Centro", "(00) 0000-0001"),
+            ("Maternidade Municipal", "Maternidade",
+             "Av. Central, 500 — Centro", "(00) 0000-0002"),
+        ]
+        for nome, tipo, endereco, telefone in locais:
+            card = self.card(f"{nome} — {tipo}")
+            self.linha(card, endereco)
+            self.linha(card, f"Telefone: {telefone} (demonstração)")
+        profissionais = [
+            ("Dra. Mariana Costa", "Obstetrícia", "CRM 00000"),
+            ("Dr. Rafael Almeida", "Obstetrícia", "CRM 00001"),
+            ("Enf. Camila Rocha", "Enfermagem Obstétrica", "COREN 00000"),
+        ]
+        card = self.card("Profissionais responsáveis")
+        for nome, esp, registro in profissionais:
+            self.linha(card, f"{nome}  •  {esp}  •  {registro}")
+        self.fonte()
+
+
+# ------------------------------------------------------------- container
+TELAS = (
+    ("diario", "Diário Gestacional", "calendar", TelaDiarioGestacional),
+    ("tarefas", "Tarefas e Checklist", "calendar-check", TelaTarefasChecklist),
+    ("orientacoes", "Orientações", "comments", TelaOrientacoesPersonalizadas),
+    ("exames", "Exames Laboratoriais", "book", TelaExamesLaboratoriais),
+    ("fetal", "Acompanhamento Fetal", "heartbeat", TelaAcompanhamentoFetal),
+    ("medicoes", "Medições Pré-natais", "eye", TelaMedicoesPrenatais),
+    ("posparto", "Pós-parto e Bebês", "users", TelaPosPartoBebes),
+    ("conteudos", "Conteúdos e Recursos", "book", TelaConteudosRecursos),
+    ("indicadores", "Indicadores", "search", TelaIndicadoresAnalises),
+    ("locais", "Locais e Profissionais", "home", TelaLocaisProfissionais),
+)
+# Distribuição das telas novas por perfil.
+#
+# Decisão (reclamação do usuário, 10/12): os dois perfis viam o mesmo
+# container com as 10 telas, mudando só a tela inicial. Agora cada perfil
+# vê SÓ as suas telas, cada uma com item próprio no menu do dashboard.
+# - Gestante: o que ela acompanha da própria gestação.
+# - Profissional: visão agregada/coletiva e acompanhamento de mães e
+#   bebês. "Pós-parto e Bebês" fica só no profissional por enquanto: é
+#   uma visão de acompanhamento de várias mães/bebês, não da gestação
+#   atual da usuária; não foi incluído na gestante.
+TELAS_POR_PERFIL = {
+    "gestante": (
+        "diario", "tarefas", "orientacoes", "exames", "fetal",
+        "medicoes", "conteudos",
+    ),
+    "profissional": (
+        "indicadores", "locais", "posparto", "exames", "fetal",
+        "medicoes", "orientacoes",
+    ),
+}
+
+
+def telas_do_perfil(perfil):
+    """Chaves das telas novas permitidas para o perfil, na ordem do menu."""
+    chaves = TELAS_POR_PERFIL.get(perfil or "gestante")
+    if not chaves:
+        chaves = TELAS_POR_PERFIL["gestante"]
+    return chaves
+
+
+_TELAS_POR_CHAVE = {chave: classe for chave, _, _, classe in TELAS}
+
+
+def montar_tela_nova(painel, chave, usuario=None, perfil="gestante"):
+    """Monta uma tela nova DENTRO do painel de conteúdo do dashboard.
+
+    É o caminho de navegação das telas novas desde a integração dentro
+    dos dashboards (10/12, a pedido do usuário): a tela abre no
+    ``painel_conteudo`` do dashboard que já está na tela — o menu
+    inteiro (itens originais + itens novos) fica parado no lugar e
+    nada de janela separada só com as telas novas. O dashboard chama
+    isto pelo ``mudar_aba("nova-<chave>")``; a chave é validada contra
+    o perfil (uma chave do outro perfil cai na primeira tela permitida
+    dele). Retorna a chave montada.
+
+    A antiga classe ``TelaNovas`` (janela separada com Sidebar só das
+    telas novas, que obrigava a apertar Sair para voltar aos itens
+    originais) foi removida: ela era exatamente o comportamento que o
+    usuário rejeitou ("separa a parte de baixo").
+    """
+    permitidas = telas_do_perfil(perfil)
+    if chave not in permitidas:
+        chave = permitidas[0]
+    corpo = ctk.CTkScrollableFrame(
+        painel, fg_color="transparent",
+        scrollbar_button_color="#e6c4d1",
+        scrollbar_button_hover_color="#d7658a",
+    )
+    corpo.pack(fill="both", expand=True, padx=6, pady=6)
+    _TELAS_POR_CHAVE[chave](corpo, usuario, perfil=perfil)
+    # Tela nova sempre começa no topo, de forma explícita: sem isso,
+    # trocar de tela estando rolado para baixo parecia um "pulo"
+    # para cima no meio da navegação.
+    corpo.update_idletasks()
+    corpo._parent_canvas.yview_moveto(0)
+    # A roda do mouse rola esta página mesmo com o cursor parado fora
+    # do conteúdo (ex.: no menu lateral): registra o quadro como
+    # ativo para o fallback do handler global.
+    definir_quadro_ativo(corpo)
+    # No Windows a roda vai para o widget com foco; deixar o foco no
+    # quadro de conteúdo faz o handler nativo do CustomTkinter rolar
+    # também quando o cursor está sobre o conteúdo.
+    try:
+        corpo.focus_set()
+    except Exception:
+        pass
+    return chave
