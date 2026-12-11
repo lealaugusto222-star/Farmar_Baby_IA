@@ -49,7 +49,7 @@ import theme
 from recomendacoes import (
     buscar_recomendacao,
     recomendacao_principal,
-    texto_orientacao_generica,
+    texto_orientacao_curta,
 )
 from ui_components import definir_quadro_ativo
 
@@ -371,11 +371,13 @@ class TelaOrientacoesPersonalizadas(_BaseTelaNova):
     def _cartao_recomendacao(self):
         """Recomendação do diferencial do projeto: dados -> orientação.
 
-        Agrega os sintomas do diário (banco quando disponível, dados
-        de demonstração quando não) e mostra o sintoma mais frequente
-        do período, com uma orientação genérica. Nunca prescreve
-        medicação nem dá diagnóstico; sem registros suficientes, diz
-        isso em vez de inventar. Ver recomendacoes.py.
+        O padrão tem que saltar aos olhos na apresentação: número
+        grande com a porcentagem do sintoma mais frequente, a linha
+        "Padrão da base" com os números, e um gráfico de barras com
+        a frequência dos sintomas no período. Texto enxuto, em frases
+        curtas. Nunca prescreve medicação nem dá diagnóstico; sem
+        registros suficientes, diz isso em vez de inventar.
+        Ver recomendacoes.py.
         """
         agregado, fonte = buscar_recomendacao(self.usuario, self.perfil)
         card = self.card("Recomendações baseadas nos seus dados")
@@ -396,40 +398,138 @@ class TelaOrientacoesPersonalizadas(_BaseTelaNova):
                 "diário por alguns dias que a recomendação aparece aqui.",
             )
             return
-        if self.perfil == "profissional":
-            gestantes = agregado.get("total_gestantes")
-            if fonte == "banco" and gestantes:
-                alcance = f"entre {gestantes} gestantes vinculadas a você"
-            else:
-                alcance = "entre as gestantes de demonstração"
-            self.linha(
-                card,
-                f"{topo['nome']} foi o sintoma mais registrado {alcance}: "
-                f"{topo['total']} menções.",
-                negrito=True,
-            )
-        else:
-            semanas = topo.get("semanas") or []
-            if len(semanas) > 1:
-                periodo = f", nas semanas {semanas[0]} a {semanas[-1]}"
-            elif len(semanas) == 1:
-                periodo = f", na semana {semanas[0]}"
-            else:
-                periodo = ""
-            self.linha(
-                card,
-                f"{topo['nome']} foi o sintoma mais registrado: "
-                f"{topo['total']} de {agregado['total_registros']} "
-                f"registros{periodo}.",
-                negrito=True,
-            )
-        self.linha(card, texto_orientacao_generica(topo["nome"]))
+        numero, legenda, padrao = self._destaque_padrao(agregado, topo)
+        ctk.CTkLabel(
+            card, text=numero, font=("Segoe UI", 52, "bold"),
+            text_color="#C65378", anchor="w",
+        ).pack(fill="x", padx=16, pady=(8, 0))
+        ctk.CTkLabel(
+            card, text=legenda, font=("Segoe UI", 17, "bold"),
+            text_color=theme.TEXTO, anchor="w", wraplength=620,
+            justify="left",
+        ).pack(fill="x", padx=16, pady=(0, 2))
+        self.linha(card, padrao, negrito=True)
+        self.linha(card, texto_orientacao_curta(topo["nome"]))
+        self.linha(card, "Converse com seu profissional de saúde.")
         self.linha(
             card,
-            "Isto é uma sugestão geral a partir dos registros, não é "
-            "diagnóstico nem prescrição de remédio. Em dúvida, converse "
-            "com seu profissional de saúde.",
+            "Sugestão geral a partir dos registros, não é diagnóstico "
+            "nem prescrição de remédio.",
         )
+        self._grafico_sintomas(agregado)
+
+    def _destaque_padrao(self, agregado, topo):
+        """Número grande, legenda e linha "Padrão da base" do cartão.
+
+        Retorna (numero, legenda, padrao). Gestante: % dos registros
+        dela com o sintoma. Profissional: % das gestantes vinculadas
+        com o sintoma, com o detalhamento por trimestre quando há
+        dado; sem contagem por gestante (demonstração), usa % dos
+        registros. Nunca inventa número: sem base, o campo some.
+        """
+        nome = topo["nome"]
+        if self.perfil == "profissional":
+            gestantes = topo.get("gestantes")
+            pct_gest = topo.get("percentual_gestantes")
+            total_gest = agregado.get("total_gestantes")
+            if gestantes is not None and pct_gest is not None and total_gest:
+                numero = f"{pct_gest}%"
+                legenda = f"das gestantes vinculadas — {nome}"
+                padrao = (
+                    f"Padrão da base: {nome} em {gestantes} de "
+                    f"{total_gest} gestantes ({pct_gest}%)."
+                )
+                partes_tri = []
+                for item in topo.get("por_trimestre") or []:
+                    if item.get("percentual") is None:
+                        continue
+                    partes_tri.append(
+                        f"{item['trimestre']}º trimestre: "
+                        f"{item['gestantes']} de "
+                        f"{item['total_gestantes']} "
+                        f"({item['percentual']}%)"
+                    )
+                if partes_tri:
+                    padrao += " " + "; ".join(partes_tri) + "."
+                return numero, legenda, padrao
+        total = agregado.get("total_registros", 0)
+        pct = topo.get("percentual")
+        if pct is None:
+            pct = round(100 * topo["total"] / total) if total else None
+        numero = f"{pct}%" if pct is not None else f"{topo['total']}"
+        legenda = f"dos registros — {nome}"
+        padrao = (
+            f"Padrão da base: {nome} em {topo['total']} de {total} "
+            f"registros"
+        )
+        if pct is not None:
+            padrao += f" ({pct}%)"
+        semanas = topo.get("semanas") or []
+        if len(semanas) > 1:
+            padrao += f", nas semanas {semanas[0]} a {semanas[-1]}"
+        elif len(semanas) == 1:
+            padrao += f", na semana {semanas[0]}"
+        padrao += "."
+        return numero, legenda, padrao
+
+    def _grafico_sintomas(self, agregado):
+        """Barras com a frequência dos sintomas no período.
+
+        Até 5 sintomas, com total e % no fim de cada barra. Gestante:
+        % dos registros com o sintoma. Profissional: % das gestantes
+        vinculadas com o sintoma (ou % das menções, sem contagem por
+        gestante). Sem matplotlib, cai para lista em texto.
+        """
+        entradas = (agregado.get("por_sintoma") or [])[:5]
+        if not entradas:
+            return
+        card = self.card("Sintomas no período — gráfico (pandas/matplotlib)")
+        if self.perfil == "profissional":
+            rotulos = []
+            for entrada in entradas:
+                pct = entrada.get("percentual_gestantes")
+                if pct is not None:
+                    rotulos.append(f"{entrada['total']} • {pct}%")
+                else:
+                    pct_reg = entrada.get("percentual")
+                    rotulos.append(
+                        f"{entrada['total']} • {pct_reg}%"
+                        if pct_reg is not None
+                        else f"{entrada['total']}"
+                    )
+            eixo_x = "Menções ao sintoma"
+            fallback = "; ".join(
+                f"{e['nome']}: {r}"
+                for e, r in zip(entradas, rotulos)
+            ) + "."
+        else:
+            rotulos = [
+                f"{e['total']} • {e['percentual']}%"
+                if e.get("percentual") is not None
+                else f"{e['total']}"
+                for e in entradas
+            ]
+            eixo_x = "Registros com o sintoma"
+            fallback = "; ".join(
+                f"{e['nome']}: {r}"
+                for e, r in zip(entradas, rotulos)
+            ) + "."
+        if Figure is None:
+            self.linha(card, fallback)
+            return
+        fig = self.figura("Sintomas no período — frequência")
+        ax = fig.subplots()
+        nomes = [e["nome"] for e in entradas][::-1]
+        valores = [e["total"] for e in entradas][::-1]
+        rotulos_inv = rotulos[::-1]
+        ax.barh(nomes, valores, color="#C65378")
+        for i, (valor, rotulo) in enumerate(zip(valores, rotulos_inv)):
+            ax.text(valor + 0.15, i, rotulo, va="center", fontsize=12)
+        ax.set_xlabel(eixo_x)
+        ax.set_xlim(0, max(valores) * 1.35 if valores else 1)
+        ax.grid(axis="x", alpha=0.3)
+        fig.tight_layout()
+        self.grafico(card, fig, fallback)
 
 
 # -------------------------------------------------------- 4. Exames

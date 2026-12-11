@@ -7,7 +7,11 @@ gestante costuma ter mais náuseas, converse com o profissional de
 saúde". Este módulo faz só a análise:
 
 - agrega os sintomas do diário (diario_gestacional + registro_sintomas
-  + sintomas) por semana gestacional e por frequência;
+  + sintomas) por semana gestacional e por frequência, com a
+  PORCENTAGEM do sintoma mais frequente (o padrão que salta aos
+  olhos na apresentação: ex. 70 a 80% das gestantes com o sintoma
+  no 1º trimestre) e, para o profissional, a porcentagem por
+  trimestre entre as gestantes vinculadas;
 - escolhe o sintoma mais frequente do período, com desempate
   determinístico (menor primeira semana, depois a ordem do catálogo);
 - devolve um texto de orientação GENÉRICO.
@@ -86,6 +90,32 @@ ORIENTACAO_PADRAO = (
     "seu profissional de saúde sobre ele — só ele pode avaliar o seu caso."
 )
 
+# Versões curtas (1 frase) para o cartão da tela: o padrão tem que
+# ser lido de longe na apresentação. O encaminhamento ao profissional
+# vai numa linha própria do cartão, não aqui.
+ORIENTACOES_CURTAS = {
+    "Náuseas": "Enjoos são um dos sintomas mais comuns da gestação.",
+    "Cansaço": "Cansaço frequente merece atenção ao sono e à rotina.",
+    "Dor nas costas": "Dor nas costas é comum conforme a gestação avança.",
+    "Insônia": "Dificuldade para dormir é comum e afeta o resto do dia.",
+    "Azia": "Azia é mais comum no meio e no fim da gestação.",
+    "Inchaço": "Inchaço leve é comum; inchaço repentino precisa de avaliação.",
+    "Ansiedade": "Ansiedade na gestação é comum e merece acolhimento.",
+}
+ORIENTACAO_CURTA_PADRAO = "Esse sintoma apareceu com frequência nos registros."
+
+
+def percentual(parte, total):
+    """Porcentagem inteira de ``parte`` em ``total`` (None sem base)."""
+    try:
+        total = int(total)
+        parte = int(parte)
+    except (TypeError, ValueError):
+        return None
+    if total <= 0 or parte < 0:
+        return None
+    return round(100 * parte / total)
+
 
 def _registros_demo():
     """Registros de demonstração: o mesmo padrão que o seed cria.
@@ -135,7 +165,8 @@ def agregar_sintomas(registros):
     Retorna um agregado com ``total_registros`` (registros com ao
     menos um sintoma), ``semanas`` (semanas com registro, ordenadas)
     e ``por_sintoma`` (lista ordenada por total desc., desempate por
-    menor primeira semana e pela ordem do catálogo).
+    menor primeira semana e pela ordem do catálogo). Cada entrada de
+    ``por_sintoma`` traz ``percentual``: % dos registros com o sintoma.
     """
     por_sintoma = {}
     semanas_geral = set()
@@ -165,6 +196,9 @@ def agregar_sintomas(registros):
         ordenados.append({
             "nome": entrada["nome"],
             "total": entrada["total"],
+            # % dos registros que têm esse sintoma (cada registro pode
+            # ter mais de um sintoma, então as % não somam 100%).
+            "percentual": percentual(entrada["total"], total_registros),
             "semanas": semanas,
             "primeira_semana": semanas[0] if semanas else None,
             "ultima_semana": semanas[-1] if semanas else None,
@@ -193,16 +227,31 @@ def agregar_resumo_profissional(linhas):
     de :func:`agregar_sintomas`, com ``total_mencoes`` no lugar de
     registros e ``total_gestantes`` preenchido. Semanas não existem
     nessa consulta: ``semanas`` fica vazio e o período é descrito
-    por trimestre.
+    por trimestre. Cada entrada de ``por_sintoma`` traz ainda
+    ``gestantes`` (quantas gestantes vinculadas têm o sintoma),
+    ``percentual_gestantes`` (% das gestantes vinculadas com o
+    sintoma — o padrão da base que o professor pediu) e
+    ``por_trimestre`` (para cada trimestre: gestantes com o sintoma
+    e a % entre as gestantes daquele trimestre).
     """
     por_sintoma = {}
     gestantes = set()
     trimestres_geral = set()
+    gestantes_por_trimestre = {}
     total_mencoes = 0
     for linha in linhas or []:
         nome_paciente = (linha or {}).get("nome")
+        trimestre = (linha or {}).get("trimestre")
+        try:
+            trimestre = int(trimestre) if trimestre is not None else None
+        except (TypeError, ValueError):
+            trimestre = None
         if nome_paciente:
             gestantes.add(nome_paciente)
+            if trimestre:
+                gestantes_por_trimestre.setdefault(trimestre, set()).add(
+                    nome_paciente
+                )
         sintoma = (linha or {}).get("sintoma")
         if not sintoma:
             continue
@@ -213,27 +262,53 @@ def agregar_resumo_profissional(linhas):
         if frequencia <= 0:
             continue
         total_mencoes += frequencia
-        trimestre = (linha or {}).get("trimestre")
-        try:
-            trimestre = int(trimestre) if trimestre is not None else None
-        except (TypeError, ValueError):
-            trimestre = None
         if trimestre:
             trimestres_geral.add(trimestre)
         entrada = por_sintoma.setdefault(
-            sintoma, {"nome": sintoma, "total": 0, "trimestres": set()}
+            sintoma, {
+                "nome": sintoma, "total": 0, "trimestres": set(),
+                "gestantes_set": set(), "por_trimestre_set": {},
+            }
         )
         entrada["total"] += frequencia
         if trimestre:
             entrada["trimestres"].add(trimestre)
+        if nome_paciente:
+            entrada["gestantes_set"].add(nome_paciente)
+            if trimestre:
+                entrada["por_trimestre_set"].setdefault(
+                    trimestre, set()
+                ).add(nome_paciente)
+    total_gestantes = len(gestantes)
+    gestantes_por_trimestre_n = {
+        tri: len(nomes)
+        for tri, nomes in gestantes_por_trimestre.items()
+    }
     ordenados = []
     for entrada in por_sintoma.values():
         trimestres = sorted(entrada["trimestres"])
+        por_trimestre = []
+        for tri in trimestres:
+            base_tri = gestantes_por_trimestre_n.get(tri, 0)
+            com_sintoma = len(
+                entrada["por_trimestre_set"].get(tri, set())
+            )
+            por_trimestre.append({
+                "trimestre": tri,
+                "gestantes": com_sintoma,
+                "total_gestantes": base_tri,
+                "percentual": percentual(com_sintoma, base_tri),
+            })
         ordenados.append({
             "nome": entrada["nome"],
             "total": entrada["total"],
             "semanas": [],
             "trimestres": trimestres,
+            "gestantes": len(entrada["gestantes_set"]),
+            "percentual_gestantes": percentual(
+                len(entrada["gestantes_set"]), total_gestantes
+            ),
+            "por_trimestre": por_trimestre,
             "primeira_semana": None,
             "ultima_semana": None,
         })
@@ -245,7 +320,8 @@ def agregar_resumo_profissional(linhas):
     return {
         "total_registros": total_mencoes,
         "total_mencoes": total_mencoes,
-        "total_gestantes": len(gestantes),
+        "total_gestantes": total_gestantes,
+        "gestantes_por_trimestre": gestantes_por_trimestre_n,
         "semanas": [],
         "trimestres": sorted(trimestres_geral),
         "por_sintoma": ordenados,
@@ -270,6 +346,11 @@ def recomendacao_principal(agregado):
 def texto_orientacao_generica(sintoma):
     """Texto de orientação genérico para um sintoma (sem prescrição)."""
     return ORIENTACOES_GENERICAS.get(sintoma, ORIENTACAO_PADRAO)
+
+
+def texto_orientacao_curta(sintoma):
+    """Versão de 1 frase da orientação, para o cartão da tela."""
+    return ORIENTACOES_CURTAS.get(sintoma, ORIENTACAO_CURTA_PADRAO)
 
 
 def _id_usuario(usuario):
