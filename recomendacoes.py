@@ -121,18 +121,19 @@ def _registros_demo():
     """Registros de demonstração: o mesmo padrão que o seed cria.
 
     popular_banco_demo.py cria 14 registros para Ana Paula Silva,
-    semanas 17 a 24, com 2 sintomas por registro em ciclo de 7
-    (nomes[(i + k) % 7], k em (0, 2)). Cada sintoma aparece 4 vezes;
-    o desempate (menor primeira semana, depois a ordem do catálogo)
-    deixa Náuseas no topo.
+    semanas 17 a 24, com 2 sintomas por registro em pares com ranking
+    (PARES_SINTOMAS_DIARIO): Náuseas 9, Dor nas costas 6, Cansaço 5,
+    Inchaço 4, Ansiedade 2, Insônia 1, Azia 1 — 28 menções. Náuseas
+    fica claramente no topo (64% dos registros), sem empate.
     """
+    pares = [
+        (0, 2), (0, 1), (0, 5), (0, 2), (0, 1), (0, 6), (0, 2),
+        (0, 5), (0, 1), (2, 5), (1, 6), (2, 3), (1, 4), (2, 5),
+    ]
     registros = []
     for i in range(14):
         semana = max(1, 24 - ((13 - i) * 4) // 7)
-        sintomas = [
-            SINTOMAS_CATALOGO[(i + k) % len(SINTOMAS_CATALOGO)]
-            for k in (0, 2)
-        ]
+        sintomas = [SINTOMAS_CATALOGO[indice] for indice in pares[i]]
         registros.append(
             {"semana_gestacional": semana, "sintomas": sintomas}
         )

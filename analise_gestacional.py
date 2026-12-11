@@ -47,6 +47,49 @@ _SINAIS_CRITICOS = (
     "nao sinto o bebê mexer",
 )
 
+# ---------------------------------------------------------------- padrão visual
+# Padrão visual ÚNICO de todos os gráficos do app (telas novas, Início
+# e Minha Evolução) — mesma paleta rosa do tema, mesmo tamanho de
+# figura, mesma grade e mesma legenda. Reaproveita as cores que já
+# existiam em graficos_farmar_baby.py (ROSA / ROSA_CLARO / CINZA).
+ROSA = "#C65378"
+ROSA_CLARO = "#D7658A"
+CINZA_APOIO = "#8A99A8"  # segunda série (ex.: diastólica) — nunca azul
+COR_GRADE = "#E5E7EB"
+LARGURA_LINHA = 2
+TAMANHO_MARCADOR = 5
+FIGURA_PADRAO = (8, 3.6)
+
+
+def criar_figura_padrao(titulo=None):
+    """Figure no tamanho padrão do app, com título curto centralizado."""
+    figura = Figure(figsize=FIGURA_PADRAO)
+    if titulo:
+        figura.suptitle(titulo, fontsize=13, color="#0F172A")
+    return figura
+
+
+def padronizar_eixo(eixo, titulo=None):
+    """Grade leve, rótulos legíveis, sem bordas de cima/direita e com
+    folga no eixo y para a linha não encostar na borda."""
+    eixo.grid(True, alpha=0.3)
+    eixo.tick_params(labelsize=11)
+    eixo.set_xlabel(eixo.get_xlabel(), fontsize=11)
+    eixo.set_ylabel(eixo.get_ylabel(), fontsize=11)
+    eixo.set_title(
+        titulo if titulo is not None else eixo.get_title(), fontsize=12
+    )
+    eixo.spines["top"].set_visible(False)
+    eixo.spines["right"].set_visible(False)
+    eixo.margins(y=0.12)
+
+
+def legenda_padrao(eixo):
+    """Legenda sempre no mesmo lugar (canto superior esquerdo)."""
+    rotulos, _ = eixo.get_legend_handles_labels()
+    if rotulos:
+        eixo.legend(loc="upper left", fontsize=11, framealpha=0.9)
+
 
 def _para_dataframe(registros: Any) -> pd.DataFrame:
     """Converte registros para DataFrame sem modificar o objeto recebido."""
@@ -218,8 +261,19 @@ def gerar_insights_textuais(
                 f"{limite_sono_horas:g} horas. Se isso preocupa você, converse "
                 "com sua equipe de pré-natal."
             )
-        if len(ultimas) == 2 and float(ultimas.iloc[-1]) < float(ultimas.iloc[0]):
-            mensagem = "A média de sono diminuiu entre as semanas analisadas."
+        # Tendência geral: compara a primeira com a última média semanal,
+        # não só as duas últimas — comparar só o fim distorcia o texto
+        # quando o gráfico sobe no geral e só cai na última semana.
+        serie_sono = sono.dropna()
+        if len(serie_sono) >= 2:
+            primeira = float(serie_sono.iloc[0])
+            ultima = float(serie_sono.iloc[-1])
+            if ultima < primeira:
+                mensagem = "A média de sono diminuiu entre as semanas analisadas."
+            elif ultima > primeira:
+                mensagem = "A média de sono aumentou entre as semanas analisadas."
+            else:
+                mensagem = "A média de sono ficou estável entre as semanas analisadas."
             if (
                 isinstance(evolucao, pd.DataFrame)
                 and "disposicao" in evolucao.columns
@@ -285,33 +339,49 @@ def grafico_evolucao_semanal_sono(registros: Any) -> Figure:
     """Cria uma Figure de linha com a média semanal de horas de sono."""
     metricas = calcular_metricas_gestante(registros)
     sono = metricas["media_semanal_sono"]
-    figura = Figure(figsize=(8, 4), constrained_layout=True)
+    figura = criar_figura_padrao()
     eixo = figura.subplots()
     if sono.empty:
         eixo.text(0.5, 0.5, "Sem registros de sono", ha="center", va="center", transform=eixo.transAxes)
     else:
-        eixo.plot(sono.index.astype(str), sono.values, marker="o", color="#d7658a")
-        eixo.set_xlabel("Semana gestacional ou semana-calendário")
+        eixo.plot(sono.index.astype(str), sono.values, marker="o",
+                  color=ROSA_CLARO, linewidth=LARGURA_LINHA,
+                  markersize=TAMANHO_MARCADOR)
+        eixo.set_xlabel("Semana gestacional")
         eixo.set_ylabel("Média de horas")
-        eixo.grid(True, alpha=0.25)
-    eixo.set_title("Evolução semanal do sono")
+    padronizar_eixo(eixo, "Evolução semanal do sono")
+    figura.tight_layout()
     return figura
 
 
 def grafico_sintomas_mais_frequentes(registros: Any, limite: int = 8) -> Figure:
-    """Cria uma Figure de barras com os sintomas mais registrados."""
+    """Cria uma Figure de barras com os sintomas mais registrados.
+
+    Barras na cor da identidade do app e, no fim de cada barra, o total
+    e a % dos registros com o sintoma.
+    """
     if isinstance(limite, bool) or not isinstance(limite, int) or limite < 1:
         raise ValueError("limite deve ser um inteiro positivo.")
-    sintomas = calcular_metricas_gestante(registros)["frequencia_sintomas"].head(limite)
-    figura = Figure(figsize=(8, 4), constrained_layout=True)
+    metricas = calcular_metricas_gestante(registros)
+    sintomas = metricas["frequencia_sintomas"].head(limite)
+    total_registros = len(metricas.get("registros_analisados", []))
+    figura = criar_figura_padrao()
     eixo = figura.subplots()
     if sintomas.empty:
         eixo.text(0.5, 0.5, "Sem sintomas registrados", ha="center", va="center", transform=eixo.transAxes)
     else:
-        sintomas.sort_values().plot.barh(ax=eixo, color="#8aa6c1")
+        ordenados = sintomas.sort_values()
+        ordenados.plot.barh(ax=eixo, color=ROSA)
         eixo.set_xlabel("Frequência dos registros")
         eixo.set_ylabel("")
-    eixo.set_title("Sintomas mais registrados")
+        for i, valor in enumerate(ordenados.values):
+            rotulo = f"{int(valor)}"
+            if total_registros > 0:
+                rotulo += f" • {round(100 * int(valor) / total_registros)}%"
+            eixo.text(int(valor) + 0.1, i, rotulo, va="center", fontsize=11)
+        eixo.set_xlim(0, max(ordenados.values) * 1.45 if len(ordenados) else 1)
+    padronizar_eixo(eixo, "Sintomas mais registrados")
+    figura.tight_layout()
     return figura
 
 
@@ -357,15 +427,17 @@ def grafico_distribuicao_por_trimestre(gestantes: Any) -> Figure:
     if valores.empty:
         eixo.text(0.5, 0.5, "Sem dados de trimestre", ha="center", va="center", transform=eixo.transAxes)
     else:
+        cores = [ROSA, ROSA_CLARO, CINZA_APOIO][: len(valores)]
         eixo.pie(
             valores.values,
             labels=valores.index,
             autopct="%1.0f%%",
             startangle=90,
+            colors=cores,
             wedgeprops={"width": 0.42, "edgecolor": "white"},
         )
         eixo.axis("equal")
-    eixo.set_title("Gestantes por trimestre")
+    eixo.set_title("Gestantes por trimestre", fontsize=12)
     return figura
 
 

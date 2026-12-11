@@ -46,6 +46,16 @@ import customtkinter as ctk
 import pandas as pd
 
 import theme
+from analise_gestacional import (
+    CINZA_APOIO,
+    LARGURA_LINHA,
+    ROSA,
+    ROSA_CLARO,
+    TAMANHO_MARCADOR,
+    criar_figura_padrao,
+    legenda_padrao,
+    padronizar_eixo,
+)
 from recomendacoes import (
     buscar_recomendacao,
     recomendacao_principal,
@@ -55,10 +65,8 @@ from ui_components import definir_quadro_ativo
 
 try:
     from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
-    from matplotlib.figure import Figure
 except Exception:  # matplotlib sem TkAgg: telas seguem com texto/tabela
     FigureCanvasTkAgg = None
-    Figure = None
 
 AVISO_DEMO = (
     "Dados fictícios de demonstração. Não são medições reais "
@@ -219,10 +227,7 @@ class _BaseTelaNova:
             return
         try:
             for eixo in figura.get_axes():
-                eixo.tick_params(labelsize=12)
-                eixo.set_xlabel(eixo.get_xlabel(), fontsize=12)
-                eixo.set_ylabel(eixo.get_ylabel(), fontsize=12)
-                eixo.set_title(eixo.get_title(), fontsize=12)
+                padronizar_eixo(eixo)
             canvas = FigureCanvasTkAgg(figura, master=quadro)
             canvas.draw()
             widget = canvas.get_tk_widget()
@@ -278,9 +283,15 @@ class _BaseTelaNova:
 
     @staticmethod
     def figura(titulo):
-        fig = Figure(figsize=(8, 3.6))
-        fig.suptitle(titulo, fontsize=13, color="#0F172A")
-        return fig
+        # Tamanho e título padrão do app (ver analise_gestacional).
+        return criar_figura_padrao(titulo)
+
+    @staticmethod
+    def rotulos_barras(eixo, valores):
+        """Escreve o valor no topo de cada barra (mesmo estilo em tudo)."""
+        for i, valor in enumerate(valores):
+            eixo.text(i, valor + 0.05, str(int(valor)), ha="center",
+                      va="bottom", fontsize=11)
 
 
 # ------------------------------------------------------- 1. Diário
@@ -483,7 +494,7 @@ class TelaOrientacoesPersonalizadas(_BaseTelaNova):
         entradas = (agregado.get("por_sintoma") or [])[:5]
         if not entradas:
             return
-        card = self.card("Sintomas no período — gráfico (pandas/matplotlib)")
+        card = self.card("Sintomas no período")
         if self.perfil == "profissional":
             rotulos = []
             for entrada in entradas:
@@ -514,7 +525,7 @@ class TelaOrientacoesPersonalizadas(_BaseTelaNova):
                 f"{e['nome']}: {r}"
                 for e, r in zip(entradas, rotulos)
             ) + "."
-        if Figure is None:
+        if FigureCanvasTkAgg is None:
             self.linha(card, fallback)
             return
         fig = self.figura("Sintomas no período — frequência")
@@ -522,7 +533,7 @@ class TelaOrientacoesPersonalizadas(_BaseTelaNova):
         nomes = [e["nome"] for e in entradas][::-1]
         valores = [e["total"] for e in entradas][::-1]
         rotulos_inv = rotulos[::-1]
-        ax.barh(nomes, valores, color="#C65378")
+        ax.barh(nomes, valores, color=ROSA)
         for i, (valor, rotulo) in enumerate(zip(valores, rotulos_inv)):
             ax.text(valor + 0.15, i, rotulo, va="center", fontsize=12)
         ax.set_xlabel(eixo_x)
@@ -572,13 +583,17 @@ class TelaAcompanhamentoFetal(_BaseTelaNova):
 
     def montar(self):
         self.titulo()
-        card = self.card("BPM fetal e peso estimado — gráfico (pandas/matplotlib)")
-        fig = self.figura("BPM fetal e peso estimado — acompanhamentos_fetais (demo)")
+        card = self.card("BPM fetal e peso estimado")
+        fig = self.figura("BPM fetal e peso estimado")
         ax1, ax2 = fig.subplots(1, 2)
-        ax1.plot(DEMO_FETAL["semana"], DEMO_FETAL["bpm"], marker="o", color="#C65378")
+        ax1.plot(DEMO_FETAL["semana"], DEMO_FETAL["bpm"], marker="o",
+                 color=ROSA, linewidth=LARGURA_LINHA,
+                 markersize=TAMANHO_MARCADOR)
         ax1.set_xlabel("Semana gestacional"); ax1.set_ylabel("BPM fetal")
         ax1.set_title("BPM fetal"); ax1.grid(alpha=0.3)
-        ax2.plot(DEMO_FETAL["semana"], DEMO_FETAL["peso_g"], marker="o", color="#D7658A")
+        ax2.plot(DEMO_FETAL["semana"], DEMO_FETAL["peso_g"], marker="o",
+                 color=ROSA_CLARO, linewidth=LARGURA_LINHA,
+                 markersize=TAMANHO_MARCADOR)
         ax2.set_xlabel("Semana gestacional"); ax2.set_ylabel("Peso estimado (g)")
         ax2.set_title("Peso estimado fetal"); ax2.grid(alpha=0.3)
         fig.tight_layout()
@@ -603,38 +618,39 @@ class TelaMedicoesPrenatais(_BaseTelaNova):
 
     def montar(self):
         self.titulo()
-        card = self.card("Pressão arterial — gráfico (pandas/matplotlib)")
-        fig = self.figura("Pressão arterial — medicoes_prenatais (demo)")
+        card = self.card("Pressão arterial")
+        fig = self.figura("Pressão arterial")
         ax = fig.subplots()
         ax.plot(DEMO_MEDICOES["semana"], DEMO_MEDICOES["sistolica"],
-                marker="o", color="#C65378", label="Sistólica")
+                marker="o", color=ROSA, label="Sistólica",
+                linewidth=LARGURA_LINHA, markersize=TAMANHO_MARCADOR)
         ax.plot(DEMO_MEDICOES["semana"], DEMO_MEDICOES["diastolica"],
-                marker="o", color="#D7658A", label="Diastólica")
+                marker="o", color=CINZA_APOIO, label="Diastólica",
+                linewidth=LARGURA_LINHA, markersize=TAMANHO_MARCADOR)
         ax.set_xlabel("Semana gestacional"); ax.set_ylabel("mmHg")
-        ax.legend(); ax.grid(alpha=0.3)
+        legenda_padrao(ax); ax.grid(alpha=0.3)
         fig.tight_layout()
         self.grafico(card, fig,
                      "Pressão sistólica: 110 a 122 mmHg; diastólica: 70 a "
                      "80 mmHg (semanas 20 a 32).")
-        card = self.card("Evolução do peso — gráfico (pandas/matplotlib)")
-        fig = self.figura("Evolução do peso — medicoes_prenatais (demo)")
+        card = self.card("Evolução do peso")
+        fig = self.figura("Evolução do peso")
         ax = fig.subplots()
         ax.plot(DEMO_MEDICOES["semana"], DEMO_MEDICOES["peso_kg"],
-                marker="o", color="#C65378")
+                marker="o", color=ROSA, linewidth=LARGURA_LINHA,
+                markersize=TAMANHO_MARCADOR)
         ax.set_xlabel("Semana gestacional"); ax.set_ylabel("Peso (kg)")
         ax.grid(alpha=0.3)
         fig.tight_layout()
         self.grafico(card, fig,
                      "Peso: 62,0 kg (semana 20) a 67,1 kg (semana 32).")
-        card = self.card("Sinais sem coluna no banco — só demonstração")
-        self.linha(card, "A tabela medicoes_prenatais NÃO tem frequência "
-                         "cardíaca, saturação de oxigênio nem temperatura.")
-        self.linha(card, "Valores abaixo são apenas demonstração e NÃO "
-                         "estão guardados no banco: FC 72 bpm, SpO₂ 98%, "
-                         "temperatura 36,5 °C.")
-        self.linha(card, "Para guardar esses sinais, é preciso adicionar "
-                         "colunas à tabela (ex.: frequencia_cardiaca, "
-                         "saturacao_o2, temperatura_c).")
+        card = self.card("Sinais vitais — só demonstração")
+        self.linha(card, "Frequência cardíaca, saturação e temperatura "
+                         "não ficam guardadas na tabela de medições — os "
+                         "valores abaixo são só demonstração: FC 72 bpm, "
+                         "SpO₂ 99%, temperatura 36,5 °C.")
+        self.linha(card, "Para guardar esses sinais de verdade, o banco "
+                         "precisa ser ajustado.")
         self.fonte()
 
 
@@ -708,35 +724,39 @@ class TelaIndicadoresAnalises(_BaseTelaNova):
 
     def montar(self):
         self.titulo()
-        card = self.card("Gestantes por trimestre e por risco — gráficos (pandas/matplotlib)")
-        fig = self.figura("Gestantes por trimestre e por risco (demo)")
+        card = self.card("Gestantes por trimestre e por risco")
+        fig = self.figura("Gestantes por trimestre e por risco")
         ax1, ax2 = fig.subplots(1, 2)
         tri = pd.cut(DEMO_GESTANTES["semanas_gestacao"], bins=[0, 13, 27, 42],
                      labels=["1º tri", "2º tri", "3º tri"])
         contagem = tri.value_counts().sort_index()
-        ax1.bar(contagem.index.astype(str), contagem.values, color="#C65378")
+        ax1.bar(contagem.index.astype(str), contagem.values, color=ROSA)
+        self.rotulos_barras(ax1, contagem.values)
         ax1.set_ylabel("Gestantes"); ax1.set_title("Por trimestre")
         contagem_risco = DEMO_GESTANTES["risco"].value_counts()
-        ax2.bar(contagem_risco.index, contagem_risco.values, color="#D7658A")
+        ax2.bar(contagem_risco.index, contagem_risco.values, color=ROSA_CLARO)
+        self.rotulos_barras(ax2, contagem_risco.values)
         ax2.set_ylabel("Gestantes"); ax2.set_title("Por risco")
         fig.tight_layout()
         self.grafico(card, fig,
                      "Por trimestre: 0 no 1º, 3 no 2º e 2 no 3º. "
                      "Por risco: Baixo 3, Médio 1, Alto 1.")
-        card = self.card("Consultas por status e alertas por prioridade — gráficos (pandas/matplotlib)")
-        fig = self.figura("Consultas por status e alertas por prioridade (demo)")
+        card = self.card("Consultas por status e alertas por prioridade")
+        fig = self.figura("Consultas por status e alertas por prioridade")
         ax1, ax2 = fig.subplots(1, 2)
         contagem = DEMO_CONSULTAS["status"].value_counts()
-        ax1.bar(contagem.index, contagem.values, color="#C65378")
+        ax1.bar(contagem.index, contagem.values, color=ROSA)
+        self.rotulos_barras(ax1, contagem.values)
         ax1.set_ylabel("Consultas"); ax1.set_title("Consultas por status")
         contagem = DEMO_ALERTAS["prioridade"].value_counts()
-        ax2.bar(contagem.index, contagem.values, color="#D7658A")
+        ax2.bar(contagem.index, contagem.values, color=ROSA_CLARO)
+        self.rotulos_barras(ax2, contagem.values)
         ax2.set_ylabel("Alertas"); ax2.set_title("Alertas por prioridade")
         fig.tight_layout()
         self.grafico(card, fig,
                      "Consultas: Confirmada 2, Agendada 3. "
                      "Alertas: Alta 1, Média 1, Baixa 1.")
-        card = self.card("Indicadores das views (demo)")
+        card = self.card("Indicadores das views")
         self.linha(card, "v_indicadores_prenatal_demo: 5 gestantes em "
                          "acompanhamento, 1 em alto risco.")
         self.linha(card, "v_indicadores_neonatais_demo: 1 bebê em "

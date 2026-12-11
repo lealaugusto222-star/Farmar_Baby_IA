@@ -1,10 +1,10 @@
 # Foco do projeto — Farmar Baby
 
-> **Duas branches (11/12):** `telas-foco` é a **versão enxuta para a
+> **Duas branches (11/12):** `versao-foco` é a **versão enxuta para a
 > apresentação** — o menu mostra SÓ as telas principais listadas
 > abaixo. `telas-novas` é a **versão completa**, com todas as telas
 > (originais + novas). Nada foi apagado: as telas fora do menu da
-> `telas-foco` continuam no código e na `telas-novas`, para trazer de
+> `versao-foco` continuam no código e na `telas-novas`, para trazer de
 > volta depois no curso, se o professor quiser mexer nelas.
 >
 > Menu enxuto — **gestante:** Início, Diário Gestacional, Minha
@@ -104,7 +104,10 @@ Personalizadas** (gestante e profissional), no cartão
 2. **Análise**: conta os sintomas por semana gestacional e escolhe o
    mais frequente do período (desempate: menor primeira semana, depois
    a ordem do catálogo). Com os dados do seed, **Náuseas fica no
-   topo: 4 de 14 registros, nas semanas 17 a 24**.
+   topo: 9 de 14 registros (64%), nas semanas 17 a 24** — a
+   distribuição do seed é desigual de propósito (ver "Distribuição
+   dos sintomas no seed" abaixo), para o gráfico mostrar um ranking
+   e não um empate.
 3. **Recomendação**: mostra o sintoma, em quantos registros ele
    apareceu e em que semanas, com uma orientação **genérica** — por
    exemplo, "converse com seu profissional de saúde sobre a
@@ -116,6 +119,57 @@ Personalizadas** (gestante e profissional), no cartão
    é a primeira parte das telas novas que **lê o banco de verdade**
    quando ele está disponível — e diz na tela quando está usando
    demonstração.
+
+## Distribuição dos sintomas no seed (11/12)
+
+Antes, cada sintoma aparecia 4 vezes nos 14 registros do diário — um
+empate que enfraquecia o gráfico e a recomendação. Agora a
+distribuição é desigual, para o ranking aparecer (Náuseas 9, Dor nas
+costas 6, Cansaço 5, Inchaço 4, Ansiedade 2, Insônia 1, Azia 1 — 28
+menções em 14 registros). É só a distribuição das ocorrências:
+nenhum valor clínico foi inventado. O mesmo padrão está nos dados
+fixos de demonstração de `recomendacoes.py`.
+
+**Atenção — o banco atual do usuário ainda tem a distribuição
+antiga**: quem já rodou o seed precisa limpar e rodar de novo para
+ver o ranking novo no banco:
+
+python popular_banco_demo.py --limpar --sim
+python popular_banco_demo.py
+
+O `--limpar` apaga só o que o seed criou (manifesto do lote demo),
+nada real é apagado. Sem rodar de novo, o app continua mostrando
+os dados antigos (empate) nas telas que leem o banco — Minha
+Evolução, Orientações e Diário — e os dados de demonstração nas
+telas novas.
+
+### Padrão visual único dos gráficos (11/12)
+
+Todos os gráficos do app (telas novas, Início e Minha Evolução) usam
+o mesmo padrão, definido em `analise_gestacional.py`
+(`criar_figura_padrao`, `padronizar_eixo`, `legenda_padrao`) e
+reaproveitado por `telas_novas.py`:
+
+- Paleta rosa do app: `#C65378` / `#D7658A`; segunda série em cinza
+  `#8A99A8` (ex.: diastólica) — nunca azul fora da identidade. O azul
+  `#6b8eb0` da linha diastólica do Início foi trocado por esse cinza.
+- Mesma figura `(8, 3.6)` em todas as telas; títulos curtos e limpos;
+  legenda sempre no canto superior esquerdo; grade leve; linhas com
+  marcador e espessura 2; folga no eixo y para a linha não encostar
+  na borda; barras com valor no topo (e % no fim, no gráfico de
+  sintomas). A rosca do Painel Coletivo mantém o tamanho (6, 5) por
+  ser um gráfico circular, mas usa as mesmas cores rosa/cinza.
+- O script `graficos_farmar_baby.py` (PNGs de demonstração) não foi
+  alterado: ele gera arquivos avulsos e não é o que aparece no app.
+
+### Modal "Registrar sinais vitais" (11/12)
+
+O modal que abre em "+ Registrar medição" no Início pré-preenchia
+valores fixos (78 BPM, 120/80, 98%, 36,6 °C), diferentes dos últimos
+valores mostrados nos cards do Início. Agora ele pré-preenche com os
+últimos valores registrados da gestante (os mesmos do Início) quando
+há registro; só usa os valores fixos quando não há nenhum registro.
+O comportamento de salvar (MySQL, origem entrada manual) não mudou.
 
 ## Sugestão para a apresentação (3 pontos)
 

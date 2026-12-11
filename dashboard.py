@@ -744,7 +744,8 @@ class TelaDashboard:
         ctk.CTkLabel(
             janela,
             text=(
-                "Informe somente valores medidos. O registro será salvo no "
+                "Os campos já trazem seus últimos valores registrados — "
+                "ajuste só o que mudou. O registro será salvo no "
                 "MySQL com origem identificada como entrada manual."
             ),
             font=("Segoe UI", 10),
@@ -765,13 +766,36 @@ class TelaDashboard:
         )
         formulario.pack(fill="both", expand=True, padx=18, pady=(0, 10))
 
+        # Pré-preenche com os ÚLTIMOS valores registrados (os mesmos
+        # que o Início mostra); só usa os exemplos fixos quando ainda
+        # não há nenhum registro.
+        ultimo = None
+        registros = getattr(self, "registros_clinicos", None) or []
+        if registros:
+            ultimo = registros[-1]
+
+        def _texto_valor(valor):
+            if valor is None:
+                return None
+            texto = str(valor)
+            if texto.endswith(".0"):
+                texto = texto[:-2]
+            return texto.replace(".", ",")
+
+        def _valor(chave, padrao):
+            if ultimo is not None:
+                texto = _texto_valor(ultimo.get(chave))
+                if texto:
+                    return texto
+            return padrao
+
         campos = {}
         for chave, rotulo, exemplo in (
-            ("bpm", "Frequência cardíaca (BPM)", "78"),
-            ("pa_sistolica", "Pressão sistólica (mmHg)", "120"),
-            ("pa_diastolica", "Pressão diastólica (mmHg)", "80"),
-            ("spo2", "Saturação de oxigênio (%)", "98"),
-            ("temperatura", "Temperatura (°C)", "36.6"),
+            ("bpm", "Frequência cardíaca (BPM)", _valor("bpm", "78")),
+            ("pa_sistolica", "Pressão sistólica (mmHg)", _valor("pa_sistolica", "120")),
+            ("pa_diastolica", "Pressão diastólica (mmHg)", _valor("pa_diastolica", "80")),
+            ("spo2", "Saturação de oxigênio (%)", _valor("spo2", "98")),
+            ("temperatura", "Temperatura (°C)", _valor("temperatura", "36,6")),
         ):
             ctk.CTkLabel(
                 formulario,
@@ -790,6 +814,8 @@ class TelaDashboard:
                 font=("Segoe UI", 11),
             )
             campo.pack(fill="x", padx=16, pady=(0, 3))
+            if ultimo is not None:
+                campo.insert(0, exemplo)
             campos[chave] = campo
         self.campos_medicao = campos
 
@@ -1620,8 +1646,13 @@ class TelaDashboard:
             seletor = ctk.CTkOptionMenu(
                 formulario,
                 values=list(opcoes),
-                fg_color=self.CORES["rosa"],
-                button_color=self.CORES["rosa_escuro"],
+                fg_color=self.CORES["superficie"],
+                text_color=self.CORES["texto"],
+                button_color=self.CORES["rosa"],
+                button_hover_color=self.CORES["rosa_escuro"],
+                dropdown_fg_color=self.CORES["superficie"],
+                dropdown_text_color=self.CORES["texto"],
+                dropdown_hover_color=self.CORES["rosa_claro"],
                 height=36,
             )
             seletor.set("Selecione")
@@ -2135,7 +2166,7 @@ class TelaDashboard:
 
         for cor, pontos, legenda, posicao in (
             (self.CORES["rosa"], pontos_sistolica, "Sistólica", 100),
-            ("#6b8eb0", pontos_diastolica, "Diastólica", 205),
+            ("#8A99A8", pontos_diastolica, "Diastólica", 205),
         ):
             canvas.create_line(
                 posicao,

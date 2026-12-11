@@ -168,6 +168,18 @@ SINTOMAS = [
     ("Ansiedade", "Emocional"),
 ]
 
+# Pares de sintomas por registro do diário (14 registros, índices em
+# SINTOMAS). A distribuição é desigual de propósito, para o gráfico e
+# a recomendação mostrarem um ranking de verdade — e não um empate:
+# Náuseas 9, Dor nas costas 6, Cansaço 5, Inchaço 4, Ansiedade 2,
+# Insônia 1, Azia 1 (28 menções). É só a distribuição das ocorrências,
+# nenhum valor clínico foi inventado. O mesmo padrão é espelhado nos
+# dados fixos de demonstração de recomendacoes.py (_registros_demo).
+PARES_SINTOMAS_DIARIO = [
+    (0, 2), (0, 1), (0, 5), (0, 2), (0, 1), (0, 6), (0, 2),
+    (0, 5), (0, 1), (2, 5), (1, 6), (2, 3), (1, 4), (2, 5),
+]
+
 DIAS_SEMANA_PT = [
     "segunda", "terça", "quarta", "quinta", "sexta", "sabado", "domingo",
 ]
@@ -598,9 +610,11 @@ class Seed:
             self.contar("diario_gestacional", inserido=True)
             if novo_id:
                 self.registrar_manifesto("diario_gestacional", novo_id)
+                # Pares com ranking (ver PARES_SINTOMAS_DIARIO): Náuseas
+                # no topo, demais em ordem decrescente — nunca um empate.
                 escolhidos = [
-                    nomes_sintomas[(i + k) % len(nomes_sintomas)]
-                    for k in (0, 2)
+                    nomes_sintomas[indice]
+                    for indice in PARES_SINTOMAS_DIARIO[i]
                 ]
                 for nome in escolhidos:
                     sid = mapa_sintomas.get(nome)
