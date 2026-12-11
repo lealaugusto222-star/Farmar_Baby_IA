@@ -151,6 +151,7 @@ class TelaDashboardProfissional:
             comando_sair=self.master.abrir_login,
             accent_color=self.COR_ATIVO,
             hover_color=self.COR_MENU_HOVER,
+            largura=300,
         )
         self.sidebar.pack(side="left", fill="y")
         self.menu_lateral = self.sidebar
@@ -443,7 +444,7 @@ class TelaDashboardProfissional:
         ctk.CTkLabel(
             self.painel_conteudo,
             text=titulo,
-            font=("Arial", 22, "bold"),
+            font=("Arial", 26, "bold"),
             text_color=self.COR_TITULO,
             anchor="w",
         ).pack(
@@ -455,7 +456,7 @@ class TelaDashboardProfissional:
         ctk.CTkLabel(
             self.painel_conteudo,
             text=subtitulo,
-            font=("Arial", 12),
+            font=("Arial", 14),
             text_color=self.COR_TEXTO,
             anchor="w",
         ).pack(

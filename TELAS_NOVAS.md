@@ -236,3 +236,59 @@ ligação com o MySQL ser implementada.
   2º trimestre/24 sem; sem datas → (None, None); cenário vazio →
   total 0 com o aviso "Nenhuma gestante vinculada". O app completo
   com MySQL real **não** foi testado aqui.
+- Correção da rolagem e aumento da fonte (10/12), smoke test com
+  Xvfb: rolar para baixo e soltar não volta ao topo; trocar de tela
+  pelo item de baixo do menu abre a nova tela no topo, com a mesma
+  Sidebar; a roda do mouse com o foco num botão do menu rola o
+  conteúdo sob o cursor (1 unidade por clique, sem duplicar);
+  gráficos cabem na janela em 1366x768, 1280x720, 1024x768 e com
+  escala de 125%; nenhum rótulo transborda e todos os botões do
+  menu cabem com a fonte maior. O app completo com MySQL real e o
+  PC do usuário **não** foram testados aqui.
+
+## Correção da rolagem / pulo e aumento da fonte (10/12)
+
+### O que o usuário viu
+Ao clicar num item lá embaixo do menu, o conteúdo "subia para
+cima". Na prática eram duas coisas juntas: (1) a tela nova sempre
+abre no topo — comportamento esperado, mas nada deixava isso
+explícito, então parecia um pulo no meio da navegação; (2) depois
+de clicar num botão do menu, a roda do mouse parava de rolar o
+conteúdo — no Windows o evento `<MouseWheel>` vai para o widget
+com o foco do teclado (o botão clicado), não para o widget sob o
+cursor, e o CustomTkinter só rola quando o widget do evento está
+dentro do quadro rolável. A tela parecia travada no topo. Além
+disso, os gráficos podiam ser cortados na direita em janelas mais
+estreitas ou com escala de exibição maior que 100%, e a fonte
+estava pequena.
+
+### O que mudou
+- `ui_components.py`: novo `instalar_rolagem_sob_cursor(janela)`,
+  instalado uma vez em `App.__init__` (`main.py`). Handler global
+  (`bind_all` para `<MouseWheel>`/`<Button-4>`/`<Button-5>`) que
+  rola o `CTkScrollableFrame` sob o cursor quando o handler do
+  CustomTkinter não agiria (foco fora do quadro). Nunca rola duas
+  vezes: se o widget do evento já está dentro de um quadro rolável,
+  o handler do CustomTkinter já rola e o global não age. Caixas de
+  texto, sliders e barras de rolagem mantêm o comportamento próprio.
+  Vale para as telas novas e para os dois dashboards.
+- `telas_novas.py`: `mudar_tela()` guarda o quadro novo em
+  `self.corpo` e volta explicitamente ao topo
+  (`update_idletasks()` + `_parent_canvas.yview_moveto(0)`) — tela
+  nova sempre começa no topo, por desenho. `grafico()` ajusta a
+  figura à largura real do card (só encolhe, nunca amplia, com
+  guarda contra ciclos) e reage ao redimensionar da janela, para
+  não cortar na direita.
+- Fonte maior (nada diminuiu, cores e identidade iguais):
+  `telas_novas.py` — título 24→30, subtítulo 12→15, avisos e
+  "Fonte no banco" 11→13, título de card 14→17, linhas 12→14,
+  título do gráfico 11→13 e rótulos dos eixos 12; `ui_components.py`
+  (Sidebar, usada nas telas novas e nos dois dashboards) — botões
+  12→14, altura 42→46, nome 12→14, perfil 10→12, "Sair" 12→14;
+  `dashboard_profissional.py` — título da aba 22→26 e subtítulo
+  12→14. A Sidebar passou de 270 para 300 px de largura (telas
+  novas e os dois dashboards) para os rótulos maiores caberem sem
+  cortar; `wraplength` dos textos longos ficou mais conservador
+  (680/620) para não cortar em janelas estreitas.
+- Conteúdo, dados e distribuição por perfil não mudaram. As telas
+  novas continuam com dados fictícios de demonstração.

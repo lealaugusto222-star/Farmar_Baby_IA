@@ -253,7 +253,7 @@ class TelaDashboard:
             perfil="Gestante",
             itens=itens_menu,
             comando_sair=self.master.abrir_login,
-            largura=270,
+            largura=300,
         )
         self.sidebar.pack(side="left", fill="y")
         self.menu_lateral = self.sidebar

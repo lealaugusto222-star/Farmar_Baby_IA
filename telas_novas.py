@@ -146,33 +146,33 @@ class _BaseTelaNova:
     def titulo(self):
         ctk.CTkLabel(
             self.painel, text=f"{self.TITULO}  •  NOVA",
-            font=("Segoe UI", 24, "bold"), text_color=theme.TEXTO,
+            font=("Segoe UI", 30, "bold"), text_color=theme.TEXTO,
             anchor="w",
         ).pack(fill="x", padx=28, pady=(20, 0))
         if self.SUBTITULO:
             ctk.CTkLabel(
                 self.painel, text=self.SUBTITULO,
-                font=("Segoe UI", 12), text_color=theme.TEXTO_SUTIL,
-                anchor="w", wraplength=800, justify="left",
+                font=("Segoe UI", 15), text_color=theme.TEXTO_SUTIL,
+                anchor="w", wraplength=680, justify="left",
             ).pack(fill="x", padx=28, pady=(4, 0))
         ctk.CTkLabel(
             self.painel, text=AVISO_DEMO,
-            font=("Segoe UI", 11, "bold"), text_color="#805b13",
+            font=("Segoe UI", 13, "bold"), text_color="#805b13",
             fg_color="#fff8ed", corner_radius=8, padx=12, pady=8,
-            wraplength=800, justify="left", anchor="w",
+            wraplength=680, justify="left", anchor="w",
         ).pack(fill="x", padx=28, pady=(10, 0))
 
     def fonte(self):
         ctk.CTkLabel(
             self.painel,
             text=f"Fonte no banco: {self.FONTE}",
-            font=("Segoe UI", 11), text_color=theme.TEXTO_SUTIL,
-            anchor="w", wraplength=800, justify="left",
+            font=("Segoe UI", 13), text_color=theme.TEXTO_SUTIL,
+            anchor="w", wraplength=680, justify="left",
         ).pack(fill="x", padx=28, pady=(14, 4))
         ctk.CTkLabel(
             self.painel, text=AVISO_MEDICO,
-            font=("Segoe UI", 11), text_color=theme.TEXTO_SUTIL,
-            anchor="w", wraplength=800, justify="left",
+            font=("Segoe UI", 13), text_color=theme.TEXTO_SUTIL,
+            anchor="w", wraplength=680, justify="left",
         ).pack(fill="x", padx=28, pady=(0, 18))
 
     def card(self, titulo=None):
@@ -184,7 +184,7 @@ class _BaseTelaNova:
         quadro.pack(fill="x", padx=28, pady=6)
         if titulo:
             ctk.CTkLabel(
-                quadro, text=titulo, font=("Segoe UI", 14, "bold"),
+                quadro, text=titulo, font=("Segoe UI", 17, "bold"),
                 text_color=theme.TEXTO, anchor="w",
             ).pack(fill="x", padx=16, pady=(12, 4))
         return quadro
@@ -192,37 +192,88 @@ class _BaseTelaNova:
     def linha(self, quadro, texto, negrito=False):
         ctk.CTkLabel(
             quadro, text=texto,
-            font=("Segoe UI", 12, "bold" if negrito else "normal"),
+            font=("Segoe UI", 14, "bold" if negrito else "normal"),
             text_color=theme.TEXTO, anchor="w",
-            wraplength=760, justify="left",
+            wraplength=620, justify="left",
         ).pack(fill="x", padx=16, pady=2)
 
     def grafico(self, quadro, figura, texto_fallback):
-        """Embute a figura com FigureCanvasTkAgg, ou texto se indisponível."""
+        """Embute a figura com FigureCanvasTkAgg, ou texto se indisponível.
+
+        A figura é ajustada para a largura real do card, para não ser
+        cortada na direita em janelas mais estreitas ou com escala de
+        exibição do Windows maior que 100%.
+        """
         if FigureCanvasTkAgg is None or figura is None:
             ctk.CTkLabel(
                 quadro, text=texto_fallback,
-                font=("Segoe UI", 12), text_color=theme.TEXTO_SUTIL,
-                anchor="w", wraplength=760, justify="left",
+                font=("Segoe UI", 14), text_color=theme.TEXTO_SUTIL,
+                anchor="w", wraplength=620, justify="left",
             ).pack(fill="x", padx=16, pady=(4, 12))
             return
         try:
+            for eixo in figura.get_axes():
+                eixo.tick_params(labelsize=12)
+                eixo.set_xlabel(eixo.get_xlabel(), fontsize=12)
+                eixo.set_ylabel(eixo.get_ylabel(), fontsize=12)
+                eixo.set_title(eixo.get_title(), fontsize=12)
             canvas = FigureCanvasTkAgg(figura, master=quadro)
             canvas.draw()
-            canvas.get_tk_widget().pack(
-                fill="both", expand=True, padx=8, pady=8
-            )
+            widget = canvas.get_tk_widget()
+            widget.pack(fill="both", expand=True, padx=8, pady=8)
+            self._ajustar_largura_grafico(quadro, figura, canvas)
         except Exception:
             ctk.CTkLabel(
                 quadro, text=texto_fallback,
-                font=("Segoe UI", 12), text_color=theme.TEXTO_SUTIL,
-                anchor="w", wraplength=760, justify="left",
+                font=("Segoe UI", 14), text_color=theme.TEXTO_SUTIL,
+                anchor="w", wraplength=620, justify="left",
             ).pack(fill="x", padx=16, pady=(4, 12))
+
+    @staticmethod
+    def _ajustar_largura_grafico(quadro, figura, canvas):
+        """Encolhe a figura se ela for mais larga que o card.
+
+        Só encolhe, nunca amplia; só age quando a diferença passa de
+        5 px, para não entrar em ciclo com o <Configure> do canvas.
+        O ajuste é reagendado no <Configure> do card, então vale
+        também quando a janela é redimensionada.
+        """
+        estado = {"agendado": False}
+
+        def ajustar():
+            estado["agendado"] = False
+            try:
+                if not quadro.winfo_exists():
+                    return
+                quadro.update_idletasks()
+                disponivel = quadro.winfo_width() - 16  # padx do canvas
+                if disponivel <= 1:
+                    return
+                largura_px = figura.get_size_inches()[0] * figura.dpi
+                if largura_px - disponivel > 5:
+                    altura_pol = figura.get_size_inches()[1]
+                    figura.set_size_inches(disponivel / figura.dpi,
+                                           altura_pol)
+                    canvas.draw_idle()
+            except Exception:
+                pass
+
+        def agendar(_evento=None):
+            if not estado["agendado"]:
+                estado["agendado"] = True
+                try:
+                    quadro.after_idle(ajustar)
+                except Exception:
+                    # Quadro já destruído (troca de tela): nada a ajustar.
+                    estado["agendado"] = False
+
+        quadro.bind("<Configure>", agendar, add="+")
+        agendar()
 
     @staticmethod
     def figura(titulo):
         fig = Figure(figsize=(8, 3.6))
-        fig.suptitle(titulo, fontsize=11, color="#0F172A")
+        fig.suptitle(titulo, fontsize=13, color="#0F172A")
         return fig
 
 
@@ -651,7 +702,7 @@ class TelaNovas:
             perfil=f"{rotulo_perfil} — Telas novas",
             itens=itens_menu,
             comando_sair=self.voltar,
-            largura=270,
+            largura=300,
         )
         self.sidebar.pack(side="left", fill="y")
 
@@ -676,4 +727,10 @@ class TelaNovas:
             scrollbar_button_hover_color="#d7658a",
         )
         corpo.pack(fill="both", expand=True, padx=6, pady=6)
+        self.corpo = corpo
         _TELAS_POR_CHAVE[self.tela_atual](corpo, self.usuario)
+        # Tela nova sempre começa no topo, de forma explícita: sem isso,
+        # trocar de tela estando rolado para baixo parecia um "pulo"
+        # para cima no meio da navegação.
+        corpo.update_idletasks()
+        corpo._parent_canvas.yview_moveto(0)

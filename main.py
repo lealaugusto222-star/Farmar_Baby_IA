@@ -1,6 +1,7 @@
 import customtkinter as ctk
 
 import theme
+from ui_components import instalar_rolagem_sob_cursor
 
 theme.instalar_tema()
 
@@ -19,6 +20,11 @@ class App(ctk.CTk):
 
         # Abre ocupando a tela inteira, seja qual for o monitor
         self.after(0, self.maximizar)
+
+        # Roda do mouse rola o quadro sob o cursor mesmo quando o foco
+        # está num botão do menu (no Windows o <MouseWheel> vai para o
+        # widget com foco, e o conteúdo parecia travado no topo).
+        instalar_rolagem_sob_cursor(self)
 
         # Inicia o programa direto na tela de login
         self.usuario_atual = None

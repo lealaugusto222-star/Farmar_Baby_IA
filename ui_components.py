@@ -268,8 +268,8 @@ class Sidebar(ctk.CTkFrame):
                 image=icon_image(icone, "#9e536c", 17),
                 compound="left",
                 anchor="w",
-                height=42,
-                font=("Segoe UI", 12, "bold"),
+                height=46,
+                font=("Segoe UI", 14, "bold"),
                 fg_color="transparent",
                 text_color=theme.TEXTO_SECUNDARIO,
                 hover_color=hover_color,
@@ -288,16 +288,16 @@ class Sidebar(ctk.CTkFrame):
         self.nome_label = ctk.CTkLabel(
             perfil_box,
             text=(nome_usuario or "Usuário"),
-            font=("Segoe UI", 12, "bold"),
+            font=("Segoe UI", 14, "bold"),
             text_color=theme.TEXTO,
             anchor="w",
-            wraplength=176,
+            wraplength=240,
         )
         self.nome_label.pack(fill="x", padx=12, pady=(10, 0))
         self.perfil_label = ctk.CTkLabel(
             perfil_box,
             text=perfil,
-            font=("Segoe UI", 10),
+            font=("Segoe UI", 12),
             text_color=theme.TEXTO_SUTIL,
             anchor="w",
         )
@@ -309,8 +309,8 @@ class Sidebar(ctk.CTkFrame):
             image=icon_image("sign-out", "#9e536c", 16),
             compound="left",
             anchor="w",
-            height=40,
-            font=("Segoe UI", 12, "bold"),
+            height=44,
+            font=("Segoe UI", 14, "bold"),
             fg_color="transparent",
             text_color=theme.TEXTO_SECUNDARIO,
             hover_color=hover_color,
@@ -327,6 +327,81 @@ class Sidebar(ctk.CTkFrame):
                 fg_color=self.accent_color if ativo else "transparent",
                 text_color="white" if ativo else theme.TEXTO_SECUNDARIO,
             )
+
+
+def instalar_rolagem_sob_cursor(janela):
+    """Faz a roda do mouse rolar o CTkScrollableFrame sob o cursor.
+
+    Por que existe: no Windows o evento <MouseWheel> do Tk vai para o
+    widget que está com o foco do teclado, não para o widget sob o
+    cursor (é o comportamento documentado do Tk no Windows — o próprio
+    matplotlib comenta isso em _backend_tk.py). O CustomTkinter decide
+    se rola olhando ``event.widget``: depois de clicar num botão do
+    menu lateral, o foco fica no botão, então a roda não rolava mais o
+    conteúdo — a tela parecia travada no topo. No Linux (X11) o evento
+    já vai para o widget sob o cursor, então lá nada muda.
+
+    O handler é global (bind_all) e só age quando o handler do
+    CustomTkinter NÃO agiria: o widget sob o cursor está dentro de um
+    CTkScrollableFrame, mas o widget do evento (foco) não está dentro
+    de nenhum. Assim nunca há rolagem dupla. Caixas de texto, sliders
+    e barras de rolagem continuam com o comportamento próprio deles.
+    Vale para as telas novas e para os dois dashboards, que usam o
+    mesmo CTkScrollableFrame.
+    """
+    import tkinter as _tk
+
+    def _quadro_de(widget):
+        atual = widget
+        while atual is not None:
+            if isinstance(
+                atual, (ctk.CTkTextbox, ctk.CTkSlider, ctk.CTkScrollbar)
+            ):
+                return None
+            if isinstance(atual, ctk.CTkScrollableFrame):
+                return atual
+            atual = getattr(atual, "master", None)
+        return None
+
+    def _ao_rodar(evento):
+        try:
+            sob_cursor = janela.winfo_containing(
+                evento.x_root, evento.y_root
+            )
+        except Exception:
+            return
+        if sob_cursor is None:
+            return
+        quadro = _quadro_de(sob_cursor)
+        if quadro is None:
+            return
+        # Se o widget do evento já está dentro de algum quadro rolável,
+        # o handler do CustomTkinter já rola; não duplicar.
+        if _quadro_de(getattr(evento, "widget", None)) is not None:
+            return
+        try:
+            canvas = quadro._parent_canvas
+            if not canvas.winfo_exists():
+                return
+        except Exception:
+            return
+        delta = getattr(evento, "delta", 0)
+        if delta:
+            # Windows: <MouseWheel>, mesma quantidade do CustomTkinter
+            # (-int(delta/6) unidades).
+            if evento.state & 0x1:  # Shift: rolagem horizontal
+                if canvas.xview() != (0.0, 1.0):
+                    canvas.xview("scroll", -int(delta / 6), "units")
+            elif canvas.yview() != (0.0, 1.0):
+                canvas.yview("scroll", -int(delta / 6), "units")
+        elif getattr(evento, "num", None) == 4:
+            canvas.yview_scroll(-1, "units")
+        elif getattr(evento, "num", None) == 5:
+            canvas.yview_scroll(1, "units")
+
+    janela.bind_all("<MouseWheel>", _ao_rodar, add=True)
+    janela.bind_all("<Button-4>", _ao_rodar, add=True)
+    janela.bind_all("<Button-5>", _ao_rodar, add=True)
 
 
 @lru_cache(maxsize=1)
