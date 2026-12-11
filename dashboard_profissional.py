@@ -11,6 +11,7 @@ from analise_gestacional import grafico_distribuicao_por_trimestre
 from config_database import DatabaseConnectionError
 from repositorio_clinico import ErroPersistenciaClinica
 from repositorio_engajamento import RepositorioEngajamento
+from telas_novas import montar_tela_nova
 from ui_components import IconEntry, Sidebar, aplicar_mascara_digitos
 import theme
 
@@ -83,64 +84,54 @@ class TelaDashboardProfissional:
                 lambda: self.mudar_aba("agenda"),
             ),
             # Telas novas do profissional (branch telas-novas): cada item
-            # abre direto a sua tela, sem passar por um container único.
+            # abre a sua tela DENTRO deste dashboard (mudar_aba), com o
+            # menu inteiro parado no lugar — nada de janela separada só
+            # com as telas novas (a antiga TelaNovas foi removida em
+            # 10/12: ela "separava a parte de baixo" e obrigava a
+            # apertar Sair para voltar aos itens originais).
             # Só as telas do perfil profissional (ver
             # telas_novas.TELAS_POR_PERFIL).
             (
                 "nova-indicadores",
                 "Indicadores e Análises",
                 "search",
-                lambda: self.master.abrir_telas_novas(
-                    "indicadores", self.usuario
-                ),
+                lambda: self.mudar_aba("nova-indicadores"),
             ),
             (
                 "nova-locais",
                 "Locais e Profissionais",
                 "home",
-                lambda: self.master.abrir_telas_novas(
-                    "locais", self.usuario
-                ),
+                lambda: self.mudar_aba("nova-locais"),
             ),
             (
                 "nova-posparto",
                 "Pós-parto e Bebês",
                 "users",
-                lambda: self.master.abrir_telas_novas(
-                    "posparto", self.usuario
-                ),
+                lambda: self.mudar_aba("nova-posparto"),
             ),
             (
                 "nova-exames",
                 "Exames Laboratoriais",
                 "book",
-                lambda: self.master.abrir_telas_novas(
-                    "exames", self.usuario
-                ),
+                lambda: self.mudar_aba("nova-exames"),
             ),
             (
                 "nova-fetal",
                 "Acompanhamento Fetal",
                 "heartbeat",
-                lambda: self.master.abrir_telas_novas(
-                    "fetal", self.usuario
-                ),
+                lambda: self.mudar_aba("nova-fetal"),
             ),
             (
                 "nova-medicoes",
                 "Medições Pré-natais",
                 "eye",
-                lambda: self.master.abrir_telas_novas(
-                    "medicoes", self.usuario
-                ),
+                lambda: self.mudar_aba("nova-medicoes"),
             ),
             (
                 "nova-orientacoes",
                 "Orientações Personalizadas",
                 "comments",
-                lambda: self.master.abrir_telas_novas(
-                    "orientacoes", self.usuario
-                ),
+                lambda: self.mudar_aba("nova-orientacoes"),
             ),
         )
         self.sidebar = Sidebar(
@@ -438,6 +429,13 @@ class TelaDashboardProfissional:
             self.carregar_alertas()
         elif nome_aba == "agenda":
             self.carregar_agenda()
+        elif nome_aba.startswith("nova-"):
+            # Tela nova dentro deste dashboard: o menu inteiro fica no
+            # lugar e voltar a um item original é só clicar nele.
+            montar_tela_nova(
+                self.painel_conteudo, nome_aba[len("nova-"):],
+                self.usuario, perfil="profissional",
+            )
 
     # --- COMPONENTES REUTILIZÁVEIS ---
     def titulo_aba(self, titulo, subtitulo):

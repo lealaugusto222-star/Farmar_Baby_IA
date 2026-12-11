@@ -68,34 +68,6 @@ class App(ctk.CTk):
         from dashboard_profissional import TelaDashboardProfissional
         TelaDashboardProfissional(self, usuario)
 
-    def abrir_telas_novas(self, tela="diario", usuario=None):
-        """Abre as telas novas (branch telas-novas) no padrão existente.
-
-        ``tela`` é a chave de uma das telas de telas_novas.TELAS. O
-        perfil atual (guardado em abrir_dashboard /
-        abrir_dashboard_profissional) é passado para TelaNovas, que
-        mostra SÓ as telas daquele perfil; uma chave inválida para o
-        perfil cai na primeira tela permitida dele. O botão Sair da
-        janela de telas novas volta para o dashboard de origem.
-        """
-        if usuario is not None:
-            self.usuario_atual = usuario
-        self.limpar_janela()
-        from telas_novas import TelaNovas
-        TelaNovas(
-            self,
-            tela_inicial=tela,
-            usuario=self.usuario_atual,
-            voltar=self.voltar_para_dashboard,
-            perfil=self.perfil_atual,
-        )
-
-    def voltar_para_dashboard(self):
-        if self.perfil_atual == "profissional":
-            self.abrir_dashboard_profissional(self.usuario_atual)
-        else:
-            self.abrir_dashboard(self.usuario_atual)
-
 
 if __name__ == "__main__":
     app = App() 

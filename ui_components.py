@@ -331,9 +331,9 @@ class Sidebar(ctk.CTkFrame):
 
 # Quadro rolável "ativo" (a página atual): usado como fallback da roda
 # do mouse quando o cursor não está sobre nenhum quadro rolável (ex.:
-# parado no menu lateral). Registrado por TelaNovas.mudar_tela(); a
-# referência é conferida com winfo_exists() antes de usar, então quadros
-# destruídos (troca de tela) nunca são rolados.
+# parado no menu lateral). Registrado por telas_novas.montar_tela_nova();
+# a referência é conferida com winfo_exists() antes de usar, então
+# quadros destruídos (troca de tela) nunca são rolados.
 _QUADRO_ATIVO = None
 
 

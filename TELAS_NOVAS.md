@@ -6,7 +6,7 @@
 (Início/Caderneta/Monitoramento) nem Dashboard Profissional
 (Pacientes/Alertas/Agenda):
 
-| # | Tela | Chave (`abrir_telas_novas`) | Fonte no banco |
+| # | Tela | Chave (item `nova-<chave>` no menu) | Fonte no banco |
 |---|---|---|---|
 | 1 | Diário Gestacional | `diario` | diario_gestacional (migration diario_e_engajamento.py) + sintomas + registro_sintomas |
 | 2 | Tarefas e Checklist | `tarefas` | tarefas_gestante |
@@ -23,9 +23,11 @@
 
 O item único "Telas novas" foi removido dos dois dashboards. Agora
 cada perfil tem os seus itens individuais no menu lateral, cada um
-abrindo direto a sua tela — e a janela de telas novas mostra SÓ as
-telas daquele perfil (uma chave inválida para o perfil cai na
-primeira tela permitida dele, nunca numa tela do outro perfil).
+abrindo direto a sua tela DENTRO do próprio dashboard — o menu
+inteiro (itens originais + itens novos) fica parado no lugar e
+nunca há janela separada só com as telas novas (uma chave inválida
+para o perfil cai na primeira tela permitida dele, nunca numa tela
+do outro perfil).
 
 | Tela | Chave | Gestante | Profissional |
 |---|---|---|---|
@@ -61,29 +63,38 @@ Detalhado", "Tarefas e Checklist", "Orientações Personalizadas",
   `TelaOrientacoesPersonalizadas`, `TelaExamesLaboratoriais`,
   `TelaAcompanhamentoFetal`, `TelaMedicoesPrenatais`,
   `TelaPosPartoBebes`, `TelaConteudosRecursos`,
-  `TelaIndicadoresAnalises`, `TelaLocaisProfissionais`) mais o
-  container `TelaNovas`, no padrão `Sidebar` + `GradientFrame` dos
-  dashboards existentes. Cada tela mostra "Fonte no banco" e o aviso
-  de dados fictícios de demonstração (não é orientação médica).
+  `TelaIndicadoresAnalises`, `TelaLocaisProfissionais`) mais
+  `montar_tela_nova(painel, chave, usuario, perfil)`, que monta a
+  tela num `CTkScrollableFrame` dentro do `painel_conteudo` do
+  dashboard. Cada tela mostra "Fonte no banco" e o aviso de dados
+  fictícios de demonstração (não é orientação médica). A antiga
+  classe `TelaNovas` (janela separada com Sidebar só das telas
+  novas) foi removida em 10/12 — ver "Integração dentro dos
+  dashboards".
 - `graficos_farmar_baby.py` — gráficos pandas + matplotlib
   (`python graficos_farmar_baby.py` gera os PNGs em `graficos/`).
   Os gráficos dentro do app usam `FigureCanvasTkAgg` com fallback
   para texto/tabela; este arquivo usa o backend Agg e por isso não é
   importado por `telas_novas.py`.
-- `main.py` — mudança mínima: guarda `usuario_atual`/`perfil_atual`,
-  adiciona `abrir_telas_novas(tela, usuario)` (passa o perfil atual
-  para `TelaNovas`) e `voltar_para_dashboard()`. Nenhuma tela
-  existente foi removida ou reordenada.
+- `main.py` — mudança mínima: guarda `usuario_atual`/`perfil_atual`
+  e instala o handler global da roda do mouse
+  (`instalar_rolagem_sob_cursor`). Os métodos `abrir_telas_novas()`
+  e `voltar_para_dashboard()` foram removidos em 10/12 junto com a
+  `TelaNovas` — as telas novas agora abrem dentro dos dashboards.
+  Nenhuma tela existente foi removida ou reordenada.
 - `dashboard.py` — removido o item único "Telas novas"; no lugar,
   7 itens individuais da gestante no final da Sidebar (Diário
   Detalhado, Tarefas e Checklist, Orientações Personalizadas, Exames
   Laboratoriais, Acompanhamento Fetal, Medições Pré-natais,
-  Conteúdos e Recursos), cada um abrindo direto a sua tela.
+  Conteúdos e Recursos); cada item chama `mudar_aba("nova-<chave>")`,
+  que monta a tela dentro do `painel_conteudo` deste dashboard.
 - `dashboard_profissional.py` — removido o item único "Telas
   novas"; no lugar, 7 itens individuais do profissional
   (Indicadores e Análises, Locais e Profissionais, Pós-parto e
   Bebês, Exames Laboratoriais, Acompanhamento Fetal, Medições
-  Pré-natais, Orientações Personalizadas).
+  Pré-natais, Orientações Personalizadas); cada item chama
+  `mudar_aba("nova-<chave>")`, que monta a tela dentro do
+  `painel_conteudo` deste dashboard.
 
 ## Como ver no PC
 
@@ -96,10 +107,10 @@ python main.py
 ```
 
 Depois de entrar, o menu lateral já mostra os itens novos, cada um
-abrindo direto a sua tela — não existe mais o item único "Telas
-novas". Dentro da janela de telas novas, o menu lateral lista SÓ
-as telas daquele perfil; o botão **Sair** volta para o dashboard
-de origem.
+abrindo a sua tela DENTRO do dashboard — o menu inteiro fica no
+lugar, sem janela separada, e voltar a um item original é só clicar
+nele (não é preciso apertar **Sair**). Não existe mais o item único
+"Telas novas" nem a janela separada de telas novas.
 
 Para conferir a separação por perfil:
 - Entre como gestante demo (`demo@farmarbaby.local` / `demo123`):
@@ -217,15 +228,16 @@ ligação com o MySQL ser implementada.
 - `python -m py_compile` em todos os arquivos `.py` novos/alterados.
 - Smoke test de importação e abertura das 10 telas com display
   virtual (Xvfb), sem MySQL real.
-- Refatoração por perfil (10/12), smoke test com Xvfb: `TelaNovas`
-  da gestante mostra só as 7 telas dela (na ordem do menu) e a do
-  profissional só as 7 dele; chave de outro perfil cai na primeira
-  tela permitida (gestante → Diário, profissional → Indicadores);
-  `main.abrir_telas_novas` passa o perfil atual; os 7 botões novos
-  de cada dashboard chamam a tela certa; o item único "Telas novas"
-  não existe mais em nenhum dos dois menus. Os dashboards abriram
-  sem MySQL (sem `.env` no teste) e registraram a falha de conexão
-  como já faziam antes, sem travar.
+- Refatoração por perfil (10/12), smoke test com Xvfb: a gestante
+  vê só as 7 telas dela (na ordem do menu) e o profissional só as 7
+  dele; chave de outro perfil cai na primeira tela permitida
+  (gestante → Diário, profissional → Indicadores); os 7 botões
+  novos de cada dashboard chamam a tela certa; o item único "Telas
+  novas" não existe mais em nenhum dos dois menus. Os dashboards
+  abriram sem MySQL (sem `.env` no teste) e registraram a falha de
+  conexão como já faziam antes, sem travar. (Na época as telas
+  abriam numa janela separada `TelaNovas`; ver "Integração dentro
+  dos dashboards" para a mudança de 10/12 que acabou com ela.)
 - O app completo com MySQL real **não** foi testado aqui.
 - Correção do Painel Coletivo (10/12), smoke test com Xvfb e
   dados simulados no formato de `listar_pacientes_profissional`:
@@ -272,8 +284,8 @@ estava pequena.
   o handler do CustomTkinter já rola e o global não age. Caixas de
   texto, sliders e barras de rolagem mantêm o comportamento próprio.
   Vale para as telas novas e para os dois dashboards.
-- `telas_novas.py`: `mudar_tela()` guarda o quadro novo em
-  `self.corpo` e volta explicitamente ao topo
+- `telas_novas.py`: `montar_tela_nova()` (antes `TelaNovas.mudar_tela()`)
+  volta explicitamente ao topo
   (`update_idletasks()` + `_parent_canvas.yview_moveto(0)`) — tela
   nova sempre começa no topo, por desenho. `grafico()` ajusta a
   figura à largura real do card (só encolhe, nunca amplia, com
@@ -318,7 +330,7 @@ reprodução em Xvfb:
   fallback não age sobre campos de entrada (texto, campo, combo,
   slider, barra de rolagem) e nunca duplica a rolagem do
   CustomTkinter.
-- O que mudou (`telas_novas.py`): `mudar_tela()` registra o quadro
+- O que mudou (`telas_novas.py`): `montar_tela_nova()` registra o quadro
   novo como ativo e dá foco a ele (`corpo.focus_set()`), para que no
   Windows a roda seja entregue a um widget dentro do quadro e o
   handler nativo do CustomTkinter também funcione.
@@ -331,7 +343,60 @@ reprodução em Xvfb:
   por clique, sem duplicar), roda com foco no botão do menu, roda
   sem posição do cursor no evento, roda com o cursor parado no menu
   lateral (antes: não rolava; agora: rola), roda após trocar de tela
-  3 vezes, foco no quadro após `mudar_tela()`, "Sair" das telas
-  novas volta ao dashboard (gestante e profissional) e "Sair" do
-  dashboard vai para o login. Não testado no PC do usuário nem com
-  roda física no Windows — a confirmação final é o teste dele.
+  3 vezes e foco no quadro após montar a tela. Não testado no PC
+  do usuário nem com roda física no Windows — a confirmação final é
+  o teste dele.
+
+## Integração dentro dos dashboards (10/12)
+
+### Diagnóstico corrigido: não era rolagem, era separação
+O usuário explicou com um vídeo novo e claro: "Ele não sobe pra
+cima... tipo ele meio que separa a parte de baixo, essa parte de
+baixo é a mesma". O que acontecia: ao clicar num item de baixo do
+menu (ex.: Diário Detalhado), o app destruía o dashboard inteiro
+(`limpar_janela()` em `main.abrir_telas_novas()`) e abria a
+`TelaNovas` — uma janela/tela separada que só tinha os itens novos
+no menu. Ou seja, os itens de baixo se descolavam do painel e
+viravam outra tela, e a parte de baixo era a mesma nos dois menus
+(duplicada). Para voltar aos itens originais (Início etc.) era
+preciso apertar Sair, porque a TelaNovas não tinha esses itens. A
+investigação do "pulo da rolagem" foi cancelada: o sintoma era a
+troca de janela, não a rolagem.
+
+### O que mudou
+- `telas_novas.py`: a classe `TelaNovas` foi removida e substituída
+  por `montar_tela_nova(painel, chave, usuario, perfil)`, que monta
+  a tela num `CTkScrollableFrame` dentro do painel que recebe. A
+  validação por perfil continua: chave do outro perfil cai na
+  primeira tela permitida dele. Também foi removido o dicionário
+  `_TELAS_POR_CHAVE_ROTULO`, que só servia ao menu da `TelaNovas`.
+- `dashboard.py` e `dashboard_profissional.py`: os 7 itens
+  "nova-*" de cada dashboard agora chamam
+  `mudar_aba("nova-<chave>")` em vez de
+  `master.abrir_telas_novas(<chave>, usuario)`. O `mudar_aba()`
+  ganhou o ramo `nova-*`: limpa o `painel_conteudo`, marca o item
+  como ativo (`set_active`) e chama `montar_tela_nova()` com o
+  perfil do dashboard. O menu inteiro (originais + novos) fica
+  parado no lugar; voltar a um item original é só clicar nele.
+- `main.py`: removidos `abrir_telas_novas()` e
+  `voltar_para_dashboard()`, que só existiam para a `TelaNovas`.
+- `ui_components.py`: só o comentário do quadro ativo, que citava
+  `TelaNovas.mudar_tela()` e agora cita `montar_tela_nova()`.
+- O "Sair" continua como está (nos dashboards vai para o login).
+  Não foi criado botão "Voltar" — cancelado pelo usuário.
+- Conteúdo, dados, fontes e distribuição por perfil não mudaram.
+  As telas novas continuam com dados fictícios de demonstração e
+  sem ligação com o banco.
+
+### Testes (Xvfb, venv do projeto, sem MySQL real)
+Smoke test do fluxo exato do usuário — tudo passou: gestante
+entra, clica Diário Detalhado e o menu continua com os 15 itens,
+o mesmo objeto dashboard, a mesma janela (1 filho na raiz) e o
+Diário dentro do `painel_conteudo`; clica Início e volta ao Início
+sem apertar Sair; clica Tarefas, Orientações, Fetal e Medições com
+o menu intacto; profissional clica Indicadores, Locais e Pós-parto
+com o menu de 11 itens intacto e volta a Pacientes sem Sair;
+`main` não tem mais `abrir_telas_novas` nem
+`voltar_para_dashboard`; trava de perfil: gestante pedindo
+"indicadores" cai em "diario". O app completo com MySQL real e o
+PC do usuário **não** foram testados aqui.

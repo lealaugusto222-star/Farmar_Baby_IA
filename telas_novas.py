@@ -46,7 +46,7 @@ import customtkinter as ctk
 import pandas as pd
 
 import theme
-from ui_components import Sidebar, definir_quadro_ativo
+from ui_components import definir_quadro_ativo
 
 try:
     from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
@@ -649,99 +649,49 @@ def telas_do_perfil(perfil):
 
 
 _TELAS_POR_CHAVE = {chave: classe for chave, _, _, classe in TELAS}
-_TELAS_POR_CHAVE_ROTULO = {
-    chave: (rotulo, icone) for chave, rotulo, icone, _ in TELAS
-}
 
 
-class TelaNovas:
-    """Janela das telas novas, no mesmo padrão dos dashboards.
+def montar_tela_nova(painel, chave, usuario=None, perfil="gestante"):
+    """Monta uma tela nova DENTRO do painel de conteúdo do dashboard.
 
-    Sidebar à esquerda com SÓ as telas novas daquele perfil
-    (``perfil`` = "gestante" ou "profissional", ver TELAS_POR_PERFIL);
-    uma chave inválida para o perfil cai na primeira tela permitida
-    dele, nunca numa tela do outro perfil. O botão Sair volta para o
-    dashboard de origem (gestante ou profissional).
+    É o caminho de navegação das telas novas desde a integração dentro
+    dos dashboards (10/12, a pedido do usuário): a tela abre no
+    ``painel_conteudo`` do dashboard que já está na tela — o menu
+    inteiro (itens originais + itens novos) fica parado no lugar e
+    nada de janela separada só com as telas novas. O dashboard chama
+    isto pelo ``mudar_aba("nova-<chave>")``; a chave é validada contra
+    o perfil (uma chave do outro perfil cai na primeira tela permitida
+    dele). Retorna a chave montada.
+
+    A antiga classe ``TelaNovas`` (janela separada com Sidebar só das
+    telas novas, que obrigava a apertar Sair para voltar aos itens
+    originais) foi removida: ela era exatamente o comportamento que o
+    usuário rejeitou ("separa a parte de baixo").
     """
-
-    def __init__(self, master, tela_inicial="diario", usuario=None,
-                 voltar=None, perfil="gestante"):
-        self.master = master
-        self.usuario = usuario
-        self.voltar = voltar or master.abrir_login
-        self.perfil = perfil if perfil in TELAS_POR_PERFIL else "gestante"
-        self.telas_permitidas = telas_do_perfil(self.perfil)
-        self.tela_atual = (
-            tela_inicial
-            if tela_inicial in self.telas_permitidas
-            else self.telas_permitidas[0]
-        )
-
-        self.container_geral = theme.GradientFrame(self.master)
-        self.container_geral.pack(fill="both", expand=True)
-
-        nome_usuario = (
-            self.usuario.get("nome", "Usuário")
-            if isinstance(self.usuario, dict)
-            else "Usuário"
-        )
-        rotulo_perfil = (
-            "Gestante" if self.perfil == "gestante" else "Profissional"
-        )
-        itens_menu = tuple(
-            (chave, _TELAS_POR_CHAVE_ROTULO[chave][0],
-             _TELAS_POR_CHAVE_ROTULO[chave][1],
-             (lambda c=chave: self.mudar_tela(c)))
-            # Na ordem de TELAS_POR_PERFIL, não na ordem de TELAS:
-            # no profissional, Indicadores abre primeiro e vem primeiro.
-            for chave in self.telas_permitidas
-        )
-        self.sidebar = Sidebar(
-            self.container_geral,
-            nome_usuario=nome_usuario,
-            perfil=f"{rotulo_perfil} — Telas novas",
-            itens=itens_menu,
-            comando_sair=self.voltar,
-            largura=300,
-        )
-        self.sidebar.pack(side="left", fill="y")
-
-        self.painel_conteudo = theme.GradientFrame(self.container_geral)
-        self.painel_conteudo.pack(side="right", fill="both", expand=True)
-
-        self.mudar_tela(self.tela_atual)
-
-    def limpar_painel(self):
-        for componente in self.painel_conteudo.winfo_children():
-            componente.destroy()
-
-    def mudar_tela(self, chave):
-        if chave not in self.telas_permitidas:
-            chave = self.telas_permitidas[0]
-        self.tela_atual = chave
-        self.limpar_painel()
-        self.sidebar.set_active(self.tela_atual)
-        corpo = ctk.CTkScrollableFrame(
-            self.painel_conteudo, fg_color="transparent",
-            scrollbar_button_color="#e6c4d1",
-            scrollbar_button_hover_color="#d7658a",
-        )
-        corpo.pack(fill="both", expand=True, padx=6, pady=6)
-        self.corpo = corpo
-        _TELAS_POR_CHAVE[self.tela_atual](corpo, self.usuario)
-        # Tela nova sempre começa no topo, de forma explícita: sem isso,
-        # trocar de tela estando rolado para baixo parecia um "pulo"
-        # para cima no meio da navegação.
-        corpo.update_idletasks()
-        corpo._parent_canvas.yview_moveto(0)
-        # A roda do mouse rola esta página mesmo com o cursor parado fora
-        # do conteúdo (ex.: no menu lateral): registra o quadro como
-        # ativo para o fallback do handler global.
-        definir_quadro_ativo(corpo)
-        # No Windows a roda vai para o widget com foco; deixar o foco no
-        # quadro de conteúdo faz o handler nativo do CustomTkinter rolar
-        # também quando o cursor está sobre o conteúdo.
-        try:
-            corpo.focus_set()
-        except Exception:
-            pass
+    permitidas = telas_do_perfil(perfil)
+    if chave not in permitidas:
+        chave = permitidas[0]
+    corpo = ctk.CTkScrollableFrame(
+        painel, fg_color="transparent",
+        scrollbar_button_color="#e6c4d1",
+        scrollbar_button_hover_color="#d7658a",
+    )
+    corpo.pack(fill="both", expand=True, padx=6, pady=6)
+    _TELAS_POR_CHAVE[chave](corpo, usuario)
+    # Tela nova sempre começa no topo, de forma explícita: sem isso,
+    # trocar de tela estando rolado para baixo parecia um "pulo"
+    # para cima no meio da navegação.
+    corpo.update_idletasks()
+    corpo._parent_canvas.yview_moveto(0)
+    # A roda do mouse rola esta página mesmo com o cursor parado fora
+    # do conteúdo (ex.: no menu lateral): registra o quadro como
+    # ativo para o fallback do handler global.
+    definir_quadro_ativo(corpo)
+    # No Windows a roda vai para o widget com foco; deixar o foco no
+    # quadro de conteúdo faz o handler nativo do CustomTkinter rolar
+    # também quando o cursor está sobre o conteúdo.
+    try:
+        corpo.focus_set()
+    except Exception:
+        pass
+    return chave
