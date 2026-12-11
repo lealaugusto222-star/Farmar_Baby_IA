@@ -799,10 +799,10 @@ class TelaDashboardProfissional:
 
         janela = ctk.CTkToplevel(self.master)
         janela.title(f"Detalhes — {paciente.get('nome', 'Paciente')}")
-        largura = max(360, min(620, janela.winfo_screenwidth() - 40))
-        altura = max(500, min(720, janela.winfo_screenheight() - 70))
+        largura = max(480, min(860, janela.winfo_screenwidth() - 40))
+        altura = max(620, min(880, janela.winfo_screenheight() - 70))
         janela.geometry(f"{largura}x{altura}")
-        janela.minsize(min(largura, 380), min(altura, 420))
+        janela.minsize(min(largura, 480), min(altura, 560))
         janela.transient(self.master)
         janela.grab_set()
         theme.aplicar_fundo_degrade(janela)
@@ -820,7 +820,7 @@ class TelaDashboardProfissional:
         ctk.CTkLabel(
             detalhes,
             text=paciente.get("nome", "Paciente"),
-            font=("Segoe UI", 21, "bold"),
+            font=("Segoe UI", 28, "bold"),
             text_color=self.COR_TITULO,
             anchor="w",
         ).pack(anchor="w", fill="x", padx=12, pady=(12, 14))
@@ -837,7 +837,7 @@ class TelaDashboardProfissional:
             ctk.CTkLabel(
                 detalhes,
                 text=f"{rotulo}: {valor or 'Não informado'}",
-                font=("Segoe UI", 12),
+                font=("Segoe UI", 16),
                 text_color=self.COR_TEXTO,
                 anchor="w",
             ).pack(fill="x", padx=12, pady=4)
@@ -856,7 +856,7 @@ class TelaDashboardProfissional:
         ctk.CTkLabel(
             detalhes,
             text=resumo,
-            font=("Segoe UI", 12),
+            font=("Segoe UI", 16),
             text_color=self.COR_TEXTO,
             anchor="w",
             justify="left",
@@ -872,7 +872,7 @@ class TelaDashboardProfissional:
         ctk.CTkLabel(
             detalhes,
             text="Observações de consultas",
-            font=("Segoe UI", 13, "bold"),
+            font=("Segoe UI", 18, "bold"),
             text_color=self.COR_TITULO,
             anchor="w",
         ).pack(fill="x", padx=12, pady=(12, 4))
@@ -881,7 +881,7 @@ class TelaDashboardProfissional:
             text="\n\n".join(observacoes)
             if observacoes
             else "Nenhuma observação foi registrada em consulta.",
-            font=("Segoe UI", 11),
+            font=("Segoe UI", 15),
             text_color=self.COR_TEXTO,
             anchor="w",
             justify="left",
@@ -891,7 +891,7 @@ class TelaDashboardProfissional:
         ctk.CTkLabel(
             detalhes,
             text="Orientações personalizadas",
-            font=("Segoe UI", 13, "bold"),
+            font=("Segoe UI", 18, "bold"),
             text_color=self.COR_TITULO,
             anchor="w",
         ).pack(fill="x", padx=12, pady=(8, 4))
@@ -925,7 +925,7 @@ class TelaDashboardProfissional:
                             f'{self.formatar_data_hora(orientacao.get("criado_em"))}'
                             f' • {orientacao.get("texto", "")}'
                         ),
-                        font=("Segoe UI", 11),
+                        font=("Segoe UI", 15),
                         text_color=self.COR_TEXTO,
                         anchor="w",
                         justify="left",
@@ -935,7 +935,7 @@ class TelaDashboardProfissional:
                 ctk.CTkLabel(
                     lista_orientacoes,
                     text=mensagem,
-                    font=("Segoe UI", 11),
+                    font=("Segoe UI", 15),
                     text_color=self.COR_TEXTO,
                     anchor="w",
                 ).pack(fill="x", pady=4)
@@ -943,7 +943,8 @@ class TelaDashboardProfissional:
         atualizar_orientacoes()
         campo_orientacao = ctk.CTkTextbox(
             detalhes,
-            height=90,
+            height=120,
+            font=("Segoe UI", 16),
             fg_color=self.COR_CARD,
             border_color=self.COR_BORDA,
             border_width=1,
@@ -995,7 +996,8 @@ class TelaDashboardProfissional:
         ctk.CTkButton(
             detalhes,
             text="Enviar orientação",
-            height=38,
+            height=48,
+            font=("Segoe UI", 16, "bold"),
             fg_color=self.COR_ATIVO,
             hover_color="#a94e70",
             command=enviar_orientacao,

@@ -44,6 +44,7 @@ importado por este módulo.
 
 import customtkinter as ctk
 import pandas as pd
+from datetime import datetime
 
 import theme
 from analise_gestacional import (
@@ -57,6 +58,7 @@ from analise_gestacional import (
     padronizar_eixo,
 )
 from recomendacoes import (
+    _id_usuario,
     buscar_recomendacao,
     recomendacao_principal,
     texto_orientacao_curta,
@@ -350,6 +352,42 @@ class TelaTarefasChecklist(_BaseTelaNova):
 
 
 # -------------------------------------------------- 3. Orientações
+def _formatar_data_hora(valor):
+    """Data/hora da orientação para a tela ("11/12/2026 às 19:10").
+
+    O banco devolve datetime; o fallback aceita texto ISO. Sem valor,
+    diz isso em vez de inventar uma data.
+    """
+    if isinstance(valor, datetime):
+        return valor.strftime("%d/%m/%Y às %H:%M")
+    if valor is None:
+        return "Data não informada"
+    try:
+        return datetime.fromisoformat(str(valor)).strftime(
+            "%d/%m/%Y às %H:%M"
+        )
+    except ValueError:
+        return str(valor)
+
+
+# Orientações de demonstração (mesmas do seed): só quando o banco não
+# responde ou a gestante ainda não tem orientação nenhuma.
+ORIENTACOES_DEMO = [
+    ("2º trimestre • Risco Baixo",
+     "Manter caminhada leve e hidratação ao longo do dia. "
+     "Confirmar a prática de exercícios com o pré-natalista.",
+     "10/11/2026"),
+    ("2º trimestre • Risco Médio",
+     "Aferir a pressão arterial duas vezes por semana e anotar "
+     "os valores para mostrar na próxima consulta.",
+     "08/11/2026"),
+    ("3º trimestre • Risco Alto",
+     "Repouso relativo e retorno antecipado se houver dor de "
+     "cabeça forte, visão turva ou inchaço repentino.",
+     "05/11/2026"),
+]
+
+
 class TelaOrientacoesPersonalizadas(_BaseTelaNova):
     TITULO = "Orientações Personalizadas"
     SUBTITULO = "Orientações do profissional, por trimestre e risco."
@@ -359,25 +397,44 @@ class TelaOrientacoesPersonalizadas(_BaseTelaNova):
     def montar(self):
         self.titulo()
         self._cartao_recomendacao()
-        orientacoes = [
-            ("2º trimestre • Risco Baixo",
-             "Manter caminhada leve e hidratação ao longo do dia. "
-             "Confirmar a prática de exercícios com o pré-natalista.",
-             "10/11/2026"),
-            ("2º trimestre • Risco Médio",
-             "Aferir a pressão arterial duas vezes por semana e anotar "
-             "os valores para mostrar na próxima consulta.",
-             "08/11/2026"),
-            ("3º trimestre • Risco Alto",
-             "Repouso relativo e retorno antecipado se houver dor de "
-             "cabeça forte, visão turva ou inchaço repentino.",
-             "05/11/2026"),
-        ]
-        for publico, texto, criado in orientacoes:
+        for publico, texto, criado in self._orientacoes():
             card = self.card(publico)
             self.linha(card, texto)
             self.linha(card, f"Criada em: {criado}")
         self.fonte()
+
+    def _orientacoes(self):
+        """Orientações da gestante: banco primeiro, demonstração se não der.
+
+        Antes esta lista era fixa (3 orientações de demonstração), por
+        isso a orientação enviada pela profissional no modal Detalhes
+        nunca aparecia aqui, mesmo salva no banco. Agora a tela lê
+        orientacoes_profissionais da gestante logada; sem banco, sem
+        login real ou sem orientação nenhuma, cai para a demonstração.
+        Só a gestante lê o banco aqui: a lista do profissional é por
+        paciente, e o lugar de ver e enviar é o modal Detalhes.
+        """
+        if self.perfil == "gestante":
+            usuario_id = _id_usuario(self.usuario)
+            if usuario_id is not None:
+                try:
+                    from repositorio_engajamento import RepositorioEngajamento
+
+                    linhas = RepositorioEngajamento().listar_orientacoes_gestante(
+                        usuario_id
+                    )
+                except Exception:
+                    linhas = []
+                if linhas:
+                    return [
+                        (
+                            linha.get("profissional") or "Profissional",
+                            linha.get("texto") or "",
+                            _formatar_data_hora(linha.get("criado_em")),
+                        )
+                        for linha in linhas
+                    ]
+        return list(ORIENTACOES_DEMO)
 
     def _cartao_recomendacao(self):
         """Recomendação do diferencial do projeto: dados -> orientação.
