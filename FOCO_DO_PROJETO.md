@@ -135,10 +135,14 @@ antiga**: quem já rodou o seed precisa limpar e rodar de novo para
 ver o ranking novo no banco:
 
 python popular_banco_demo.py --limpar --sim
+python popular_banco_demo.py --limpar --force
 python popular_banco_demo.py
 
-O `--limpar` apaga só o que o seed criou (manifesto do lote demo),
-nada real é apagado. Sem rodar de novo, o app continua mostrando
+O `--limpar --sim` é só simulação (mostra o que seria apagado, sem
+apagar nada); o `--limpar --force` apaga de verdade sem perguntar
+(sem `--force`, ele pergunta SIM). O `--limpar` apaga só o que o
+seed criou (manifesto do lote demo e registros filhos que apontam
+para os pais demo), nada real é apagado. Sem rodar de novo, o app continua mostrando
 os dados antigos (empate) nas telas que leem o banco — Minha
 Evolução, Orientações e Diário — e os dados de demonstração nas
 telas novas.

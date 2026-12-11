@@ -6,12 +6,17 @@ já existente do projeto (config_database.DatabaseConnection, .env na
 raiz). Não contém nenhuma credencial: host/usuário/senha/banco vêm do
 .env, como no resto do app.
 
-Uso (na branch telas-novas, dentro da pasta do projeto):
+Uso (na branch versao-foco, dentro da pasta do projeto):
 
     python popular_banco_demo.py            # popula (idempotente)
     python popular_banco_demo.py --dry-run  # só mostra o que faria
     python popular_banco_demo.py --limpar --sim
-                                            # apaga SÓ o que este seed criou
+                                            # SIMULAÇÃO: só mostra o que
+                                            # seria apagado, sem apagar nada
+    python popular_banco_demo.py --limpar   # pergunta SIM e apaga só o
+                                            # que este seed criou
+    python popular_banco_demo.py --limpar --force
+                                            # apaga sem perguntar
 
 Login demo criado por este script (só demonstração):
 
@@ -38,8 +43,18 @@ reais:
 2. e-mails e códigos demo identificáveis (demo@farmarbaby.local,
    DEMO-PRE-SEED-*, DEMO-MAE-SEED-*, DEMO-BEBE-SEED-*, ...).
 
-O --limpar apaga somente os registros listados nesse manifesto (e os
-usuários demo por e-mail). Nada real é apagado ou alterado.
+O --limpar apaga somente os registros do lote demo (e os usuários
+demo por e-mail). Nada real é apagado ou alterado. Além do manifesto,
+ele remove os registros FILHOS que apontam para os pais demo — por
+exemplo, orientações criadas no app pela profissional demo, ou
+feedbacks dos conteúdos demo — porque sem isso o MySQL trava a
+exclusão dos pais (erro 1451: a chave estrangeira ainda aponta para
+eles). A varredura por vínculo usa o e-mail demo para achar os
+filhos de usuários (e só pelo lado da gestante: orientação ou
+consulta de uma gestante REAL atendida pela profissional demo é dado
+real e fica — nesse caso o usuário demo fica para trás com um aviso,
+em vez de apagar dado real). Com --sim, nada é executado: o script
+só lista o lote e quantas linhas seriam apagadas por tabela.
 
 Outras divergências conhecidas (não inventadas por cima):
 - medicoes_prenatais NÃO tem frequência cardíaca, saturação (SpO2)
@@ -212,7 +227,24 @@ PK_POR_TABELA = {
     "alertas_neonatais_demo": "id_alerta",
 }
 
-# Ordem de exclusão do --limpar (filhos antes dos pais).
+# Subconsulta dos usuários demo (por e-mail): a varredura por vínculo
+# do --limpar usa ela em vez da lista do manifesto, porque o manifesto
+# só tem o que ESTA versão do seed registrou — usuários demo criados
+# por uma versão anterior continuam demo pelo e-mail. Linhas de
+# gestantes REAIS nunca entram aqui, mesmo quando o profissional
+# demo atendeu elas: nesses casos o usuário demo fica para trás com
+# um aviso, em vez de apagar dado real.
+SQL_USUARIOS_DEMO = (
+    "SELECT id_usuario FROM usuarios "
+    "WHERE LOWER(email) LIKE '%@farmarbaby.local'"
+)
+
+# Ordem de exclusão do --limpar (filhos antes dos pais), usada pelo
+# passo do manifesto. Antes dela, o limpar faz uma varredura por
+# vínculo (ver limpar): apaga os filhos que apontam para pais demo
+# mesmo quando não estão no manifesto — sem isso, orientações
+# criadas no app e feedbacks de conteúdos demo travam a exclusão
+# dos pais com erro 1451.
 ORDEM_LIMPEZA = [
     "registro_sintomas",
     "alertas_neonatais_demo",
@@ -1581,7 +1613,76 @@ class Seed:
         print("=" * 64)
 
     # ------------------------------------------------------------ limpar
-    def limpar(self, confirmar):
+    def _apagar(self, tabela, condicao, params, rotulo, simular, previa):
+        """Apaga linhas de uma tabela (ou só as conta, em simulação).
+
+        `condicao` é o trecho SQL depois de WHERE (sem a palavra
+        WHERE), com placeholders "?". Em simulação executa
+        SELECT COUNT(*) com a mesma condição e anota (rotulo, qtd)
+        em `previa`; fora dela executa o DELETE e retorna quantas
+        linhas foram apagadas. Erro numa tabela vira aviso e o
+        --limpar continua nas demais — nunca morre no primeiro erro.
+        """
+        if tabela not in self.tabelas:
+            return 0
+        try:
+            if simular:
+                linha = self.fetchone(
+                    f"SELECT COUNT(*) FROM `{tabela}` WHERE {condicao}",
+                    params,
+                )
+                qtd = int(linha[0]) if linha else 0
+                if qtd:
+                    previa.append((rotulo, qtd))
+                return qtd
+            cursor = self.conn.execute(
+                f"DELETE FROM `{tabela}` WHERE {condicao}", params
+            )
+            qtd = cursor.rowcount or 0
+            cursor.close()
+            return qtd
+        except Exception as erro:
+            self.avisar(
+                f"não consegui apagar {rotulo}: {erro} "
+                "(os demais registros continuam sendo apagados)"
+            )
+            return 0
+
+    def _previa_por_tabela(self, passos):
+        """Em simulação, conta por tabela o que os passos apagariam.
+
+        Junta as condições de todos os passos da mesma tabela com OR,
+        para uma linha não ser contada duas vezes quando aparece no
+        manifesto e na varredura por vínculo. Retorna (por_tabela,
+        total), onde por_tabela é {tabela: qtd}.
+        """
+        agrupado = {}
+        for tabela, condicao, params, _rotulo in passos:
+            agrupado.setdefault(tabela, []).append((condicao, params))
+        por_tabela = {}
+        total = 0
+        for tabela, conds in agrupado.items():
+            if tabela not in self.tabelas:
+                continue
+            where = " OR ".join(f"({c})" for c, _ in conds)
+            params = tuple(p for _, ps in conds for p in ps)
+            try:
+                linha = self.fetchone(
+                    f"SELECT COUNT(*) FROM `{tabela}` WHERE {where}",
+                    params,
+                )
+                qtd = int(linha[0]) if linha else 0
+            except Exception as erro:
+                self.avisar(
+                    f"não consegui contar {tabela} na simulação: {erro}"
+                )
+                qtd = 0
+            if qtd:
+                por_tabela[tabela] = qtd
+                total += qtd
+        return por_tabela, total
+
+    def limpar(self, confirmar, simular=False):
         self.conectar()
         try:
             self.introspectar()
@@ -1598,10 +1699,15 @@ class Seed:
             if not lotes:
                 print("Nenhum lote ativo deste seed para limpar.")
                 return
-            print("Lotes que serão limpos:")
+            if simular:
+                print("Lotes na SIMULAÇÃO (nada será apagado):")
+            else:
+                print("Lotes que serão limpos:")
             for lote_id, status in lotes:
                 print(f"  {lote_id} ({status})")
-            if not confirmar:
+            if simular:
+                print("SIMULAÇÃO — nenhum DELETE/UPDATE será executado.")
+            elif not confirmar:
                 resposta = input(
                     "Apagar SOMENTE os registros desses lotes? "
                     "Digite SIM para confirmar: "
@@ -1610,6 +1716,7 @@ class Seed:
                     print("Limpeza cancelada.")
                     return
             total_apagado = 0
+            previa = []
             for lote_id, _status in lotes:
                 linhas = self.fetchall(
                     "SELECT tipo_registro, chave_primaria "
@@ -1619,18 +1726,198 @@ class Seed:
                 por_tabela = {}
                 for tipo, chave in linhas:
                     por_tabela.setdefault(tipo, []).append(chave)
-                # registro_sintomas depende do diário: apagar primeiro,
-                # usando os ids de diário do manifesto.
-                diarios = por_tabela.get("diario_gestacional", [])
-                if diarios and "registro_sintomas" in self.tabelas:
-                    placeholders = ", ".join("?" for _ in diarios)
-                    cursor = self.conn.execute(
-                        "DELETE FROM registro_sintomas "
-                        f"WHERE id_diario IN ({placeholders})",
+
+                def _chaves(tabela):
+                    return [str(c) for c in por_tabela.get(tabela, [])]
+
+                def _ph(valores):
+                    return ", ".join("?" for _ in valores)
+
+                usuarios = _chaves("usuarios")
+                gestantes = _chaves("gestantes")
+                conteudos = _chaves("conteudos_educativos")
+                diarios = _chaves("diario_gestacional")
+                gestacoes = _chaves("dados_gestacao")
+                bebes = _chaves("bebes_demo")
+                maes = _chaves("pacientes_pos_parto_demo")
+
+                # -- PASSO 1: filhos por vínculo (não só pelo manifesto).
+                # O manifesto só tem o que ESTA versão do seed registrou
+                # quando criou a linha. Orientações criadas no app pela
+                # profissional demo, feedbacks de conteúdos demo e
+                # registros de uma versão anterior do seed não estão
+                # nele — e travam a exclusão dos pais (erro 1451). A
+                # varredura apaga só o que aponta para pais demo. Para
+                # os filhos de usuários, o vínculo é o e-mail demo
+                # (SQL_USUARIOS_DEMO), não a lista do manifesto — e só
+                # pelo lado da GESTANTE: orientação/consulta de uma
+                # gestante real atendida pela profissional demo é dado
+                # real e fica; nesse caso o usuário demo fica para trás
+                # com um aviso, em vez de apagar dado real.
+                passos = []
+                tem_usuarios = "usuarios" in self.tabelas
+                if diarios and self.tem("registro_sintomas", "id_diario"):
+                    passos.append((
+                        "registro_sintomas",
+                        f"id_diario IN ({_ph(diarios)})",
                         tuple(int(x) for x in diarios),
-                    )
-                    total_apagado += cursor.rowcount or 0
-                    cursor.close()
+                        "registro_sintomas (do manifesto)",
+                    ))
+                if (tem_usuarios
+                        and self.tem("registro_sintomas", "id_diario")
+                        and self.tem("diario_gestacional", "id_diario",
+                                      "id_usuario")):
+                    passos.append((
+                        "registro_sintomas",
+                        "id_diario IN (SELECT id_diario FROM "
+                        "diario_gestacional WHERE id_usuario IN "
+                        f"({SQL_USUARIOS_DEMO}))",
+                        (),
+                        "registro_sintomas (diários de usuários demo)",
+                    ))
+                if (gestantes and self.tem("registro_sintomas", "id_diario")
+                        and self.tem("diario_gestacional", "id_diario",
+                                      "id_gestante")):
+                    passos.append((
+                        "registro_sintomas",
+                        "id_diario IN (SELECT id_diario FROM "
+                        "diario_gestacional WHERE id_gestante IN "
+                        f"({_ph(gestantes)}))",
+                        tuple(gestantes),
+                        "registro_sintomas (diários de gestantes demo)",
+                    ))
+                if (conteudos
+                        and self.tem("feedback_conteudos", "id_conteudo")):
+                    passos.append((
+                        "feedback_conteudos",
+                        f"id_conteudo IN ({_ph(conteudos)})",
+                        tuple(conteudos),
+                        "feedback_conteudos (de conteúdos demo)",
+                    ))
+                if tem_usuarios and self.tem(
+                        "orientacoes_profissionais", "id_gestante"):
+                    passos.append((
+                        "orientacoes_profissionais",
+                        "id_gestante IN "
+                        f"({SQL_USUARIOS_DEMO})",
+                        (),
+                        "orientacoes_profissionais (de gestantes demo)",
+                    ))
+                if bebes and self.tem("alertas_neonatais_demo", "id_bebe"):
+                    passos.append((
+                        "alertas_neonatais_demo",
+                        f"id_bebe IN ({_ph(bebes)})",
+                        tuple(bebes),
+                        "alertas_neonatais_demo (de bebês demo)",
+                    ))
+                if maes and self.tem("bebes_demo", "id_mae"):
+                    passos.append((
+                        "bebes_demo",
+                        f"id_mae IN ({_ph(maes)})",
+                        tuple(maes),
+                        "bebes_demo (de mães demo)",
+                    ))
+                if gestantes and self.tem("alertas", "id_gestante"):
+                    passos.append((
+                        "alertas",
+                        f"id_gestante IN ({_ph(gestantes)})",
+                        tuple(gestantes),
+                        "alertas (de gestantes demo)",
+                    ))
+                if tem_usuarios and self.tem("consultas",
+                                             "usuarios_id_gestante"):
+                    passos.append((
+                        "consultas",
+                        "usuarios_id_gestante IN "
+                        f"({SQL_USUARIOS_DEMO})",
+                        (),
+                        "consultas (de gestantes demo)",
+                    ))
+                if gestantes and self.tem("consultas", "id_gestante"):
+                    passos.append((
+                        "consultas",
+                        f"id_gestante IN ({_ph(gestantes)})",
+                        tuple(gestantes),
+                        "consultas (de gestantes demo)",
+                    ))
+                if gestacoes and self.tem(
+                        "acompanhamentos_fetais",
+                        "dados_gestacao_id_dados_gestacao"):
+                    passos.append((
+                        "acompanhamentos_fetais",
+                        "dados_gestacao_id_dados_gestacao IN "
+                        f"({_ph(gestacoes)})",
+                        tuple(gestacoes),
+                        "acompanhamentos_fetais (de gestações demo)",
+                    ))
+                for tabela, coluna in (
+                        ("exames_laboratoriais", "usuarios_id_usuario"),
+                        ("medicoes_prenatais", "usuarios_id_usuario"),
+                        ("sinais_vitais", "usuarios_id_usuario")):
+                    if tem_usuarios and self.tem(tabela, coluna):
+                        passos.append((
+                            tabela,
+                            f"{coluna} IN ({SQL_USUARIOS_DEMO})",
+                            (),
+                            f"{tabela} (de usuários demo)",
+                        ))
+                for tabela in ("exames_laboratoriais",
+                               "medicoes_prenatais"):
+                    if gestacoes and self.tem(
+                            tabela, "dados_gestacao_id_dados_gestacao"):
+                        passos.append((
+                            tabela,
+                            "dados_gestacao_id_dados_gestacao IN "
+                            f"({_ph(gestacoes)})",
+                            tuple(gestacoes),
+                            f"{tabela} (de gestações demo)",
+                        ))
+                if tem_usuarios and self.tem("diario_gestacional",
+                                             "id_usuario"):
+                    passos.append((
+                        "diario_gestacional",
+                        f"id_usuario IN ({SQL_USUARIOS_DEMO})",
+                        (),
+                        "diario_gestacional (de usuários demo)",
+                    ))
+                if gestantes and self.tem("diario_gestacional",
+                                          "id_gestante"):
+                    passos.append((
+                        "diario_gestacional",
+                        f"id_gestante IN ({_ph(gestantes)})",
+                        tuple(gestantes),
+                        "diario_gestacional (de gestantes demo)",
+                    ))
+                if tem_usuarios and self.tem("tarefas_gestante",
+                                             "id_usuario"):
+                    passos.append((
+                        "tarefas_gestante",
+                        f"id_usuario IN ({SQL_USUARIOS_DEMO})",
+                        (),
+                        "tarefas_gestante (de usuários demo)",
+                    ))
+                if tem_usuarios and self.tem("alertas_clinicos",
+                                             "id_gestante"):
+                    passos.append((
+                        "alertas_clinicos",
+                        f"id_gestante IN ({SQL_USUARIOS_DEMO})",
+                        (),
+                        "alertas_clinicos (de usuários demo)",
+                    ))
+                if tem_usuarios and self.tem("dados_gestacao",
+                                             "usuarios_id_usuario"):
+                    passos.append((
+                        "dados_gestacao",
+                        f"usuarios_id_usuario IN ({SQL_USUARIOS_DEMO})",
+                        (),
+                        "dados_gestacao (de usuários demo)",
+                    ))
+
+                # -- PASSO 2: o resto do manifesto, por chave primária
+                # (filhos antes dos pais). É a rede de segurança para
+                # linhas que a varredura por vínculo não alcança
+                # (tabelas sem chave para o pai demo, como sintomas,
+                # locais e conteúdos).
                 for tabela in ORDEM_LIMPEZA:
                     if tabela in ("registro_sintomas", "usuarios"):
                         continue
@@ -1638,7 +1925,14 @@ class Seed:
                     if not chaves or tabela not in self.tabelas:
                         continue
                     pk = PK_POR_TABELA.get(tabela)
-                    if pk is None or pk not in self.colunas.get(tabela, set()):
+                    if pk is None or pk not in self.colunas.get(
+                            tabela, set()):
+                        self.avisar(
+                            f"não consegui apagar {tabela}: chave "
+                            f"primária {pk!r} não existe na tabela "
+                            "(os demais registros continuam sendo "
+                            "apagados)"
+                        )
                         continue
                     # diario no formato demo.sql usa id_registro como PK.
                     if (tabela == "diario_gestacional"
@@ -1646,41 +1940,76 @@ class Seed:
                         pk = "id_registro"
                     if tabela == "consultas" and pk not in self.colunas[tabela]:
                         pk = "id_consulta"
-                    placeholders = ", ".join("?" for _ in chaves)
-                    try:
-                        cursor = self.conn.execute(
-                            f"DELETE FROM `{tabela}` "
-                            f"WHERE `{pk}` IN ({placeholders})",
-                            tuple(chaves),
-                        )
-                        total_apagado += cursor.rowcount or 0
-                        cursor.close()
-                    except Exception as erro:
-                        self.avisar(
-                            f"não consegui apagar {tabela}: {erro} "
-                            "(os demais registros continuam sendo apagados)"
-                        )
-                # Usuários demo por último (FKs já removidas).
+                    passos.append((
+                        tabela,
+                        f"`{pk}` IN ({_ph(chaves)})",
+                        tuple(chaves),
+                        f"{tabela} (do manifesto)",
+                    ))
+
+                # -- PASSO 3: usuários demo por último (FKs já removidas).
                 for chave in por_tabela.get("usuarios", []):
-                    cursor = self.conn.execute(
-                        "DELETE FROM usuarios WHERE id_usuario = ? "
+                    passos.append((
+                        "usuarios",
+                        "id_usuario = ? "
                         "AND LOWER(email) LIKE '%@farmarbaby.local'",
                         (chave,),
+                        "usuarios (demo)",
+                    ))
+
+                if simular:
+                    por_tabela_previa, total_lote = \
+                        self._previa_por_tabela(passos)
+                    for tabela in sorted(por_tabela_previa):
+                        previa.append((tabela, por_tabela_previa[tabela]))
+                    total_apagado += total_lote
+                    if "demo_lote_registros" in self.tabelas:
+                        qtd = self._apagar(
+                            "demo_lote_registros",
+                            "id_lote_demo = ?", (lote_id,),
+                            "demo_lote_registros (manifesto do lote)",
+                            True, previa,
+                        )
+                        total_apagado += qtd
+                    print(f"  Lote {lote_id}: o manifesto seria apagado e "
+                          "o lote marcado como 'cleaned'.")
+                    continue
+
+                for tabela, condicao, params, rotulo in passos:
+                    total_apagado += self._apagar(
+                        tabela, condicao, params, rotulo, False, previa
                     )
-                    total_apagado += cursor.rowcount or 0
-                    cursor.close()
-                self.conn.execute(
-                    "DELETE FROM demo_lote_registros WHERE id_lote_demo = ?",
-                    (lote_id,),
-                ).close()
-                self.conn.execute(
-                    "UPDATE demo_lotes SET status = 'cleaned', "
-                    "completed_at = NOW() WHERE id_lote_demo = ?",
-                    (lote_id,),
-                ).close()
+                # Manifesto e lote por último (só apaga o rastreio; se
+                # falhar, avisa e segue — os dados já foram apagados).
+                total_apagado += self._apagar(
+                    "demo_lote_registros",
+                    "id_lote_demo = ?", (lote_id,),
+                    "demo_lote_registros (manifesto do lote)",
+                    False, previa,
+                )
+                try:
+                    self.conn.execute(
+                        "UPDATE demo_lotes SET status = 'cleaned', "
+                        "completed_at = NOW() WHERE id_lote_demo = ?",
+                        (lote_id,),
+                    ).close()
+                except Exception as erro:
+                    self.avisar(
+                        f"não consegui marcar o lote {lote_id} como "
+                        f"'cleaned': {erro}"
+                    )
             self.conn.commit()
-            print(f"Limpeza concluída: {total_apagado} registros apagados "
-                  "(só do lote demo deste seed).")
+            if simular:
+                print("SIMULAÇÃO — seriam apagados "
+                      f"{total_apagado} registros (só do lote demo "
+                      "deste seed):")
+                for tabela, qtd in sorted(previa):
+                    print(f"  {tabela}: {qtd}")
+                print("Nada foi apagado. Para apagar de verdade, rode "
+                      "sem --sim (ele pergunta SIM) ou com --force.")
+            else:
+                print(f"Limpeza concluída: {total_apagado} registros "
+                      "apagados (só do lote demo deste seed).")
         finally:
             if self.conn is not None:
                 self.conn.close()
@@ -1702,12 +2031,18 @@ def main(argv=None):
     )
     parser.add_argument(
         "--sim", action="store_true",
+        help="com --limpar, SIMULAÇÃO: só mostra o que seria apagado, "
+             "sem apagar nada",
+    )
+    parser.add_argument(
+        "--force", action="store_true",
         help="com --limpar, confirma sem perguntar",
     )
     args = parser.parse_args(argv)
     seed = Seed(dry_run=args.dry_run)
     if args.limpar:
-        seed.limpar(confirmar=args.sim)
+        seed.limpar(confirmar=args.force,
+                    simular=args.sim or args.dry_run)
     else:
         seed.popular()
     return 0
