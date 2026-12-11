@@ -400,3 +400,53 @@ com o menu de 11 itens intacto e volta a Pacientes sem Sair;
 `voltar_para_dashboard`; trava de perfil: gestante pedindo
 "indicadores" cai em "diario". O app completo com MySQL real e o
 PC do usuário **não** foram testados aqui.
+
+## Foco do projeto e recomendação baseada nos dados (10/12)
+
+Orientação do professor (10/12): focar nos pontos principais e no
+diferencial — análise dos dados do banco com recomendações — e podar
+o excesso. O documento completo está em `FOCO_DO_PROJETO.md`
+(diferencial, tabela tela → FOCO / APOIO / PODAR-DEPOIS, e sugestão
+de apresentação em 3 pontos). Resumo da poda: Assistente IA e
+Pós-parto e Bebês ficam fora da apresentação (código mantido); o
+Diário Detalhado (tela nova, demo) é apoio — a fonte real dos dados
+continua sendo o Diário Gestacional original.
+
+### O que mudou
+
+- `recomendacoes.py` (novo): agrega os sintomas do diário por
+  semana gestacional e por frequência e devolve o sintoma mais
+  frequente do período, com orientação genérica. Nunca prescreve
+  medicação nem dá diagnóstico; com menos de 3 registros, não há
+  recomendação ("Sem registros suficientes para recomendar").
+- `telas_novas.py`: a tela Orientações Personalizadas ganhou o
+  cartão "Recomendações baseadas nos seus dados" (gestante e
+  profissional), e `montar_tela_nova()` agora passa o perfil para
+  as telas (`_BaseTelaNova.__init__(..., perfil=...)`).
+- Fonte dos dados: tenta o banco via
+  `RepositorioEngajamento.listar_registros_diario` (gestante) ou
+  `obter_resumo_gestantes_profissional` (profissional); sem banco,
+  sem registros ou com login de demonstração/convidado, usa dados
+  fixos de demonstração (mesmo padrão do seed: 14 registros,
+  semanas 17 a 24, Náuseas no topo com 4 de 14) e a tela declara a
+  fonte. É a primeira parte das telas novas que lê o banco de
+  verdade quando disponível; o restante das telas novas continua
+  com dados fixos de demonstração.
+- Conteúdo, fontes, cores e distribuição por perfil não mudaram.
+
+### Testes (Xvfb, venv do projeto, sem MySQL real)
+
+- Lógica pura: demo agrega 14 registros, semanas 17–24, Náuseas
+  no topo (4); sem dados ou com 1 registro, sem recomendação;
+  resumo profissional agrega por paciente (Náuseas 7 menções em
+  2 gestantes no cenário de teste); sem banco, cai para demonstração.
+- Tela (smoke): Orientações Personalizadas como gestante e como
+  profissional mostram o cartão com "Náuseas foi o sintoma mais
+  registrado: 4 de 14 registros, nas semanas 17 a 24", fonte
+  "dados de demonstração" e o aviso de que não é diagnóstico; as
+  7 telas de cada perfil continuam montando e a trava de perfil
+  continua (gestante pedindo "indicadores" cai em "diario").
+- Dashboard (smoke): gestante abre Orientações dentro do painel
+  com o menu de 15 itens intacto e volta ao Início sem Sair;
+  profissional abre com o menu de 11 itens intacto. O app com
+  MySQL real e o PC do usuário **não** foram testados aqui.

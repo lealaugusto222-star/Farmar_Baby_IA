@@ -46,6 +46,11 @@ import customtkinter as ctk
 import pandas as pd
 
 import theme
+from recomendacoes import (
+    buscar_recomendacao,
+    recomendacao_principal,
+    texto_orientacao_generica,
+)
 from ui_components import definir_quadro_ativo
 
 try:
@@ -134,9 +139,10 @@ class _BaseTelaNova:
     SUBTITULO = ""
     FONTE = ""
 
-    def __init__(self, painel, usuario=None):
+    def __init__(self, painel, usuario=None, perfil="gestante"):
         self.painel = painel
         self.usuario = usuario
+        self.perfil = perfil if perfil in ("gestante", "profissional") else "gestante"
         self.montar()
 
     def montar(self):
@@ -341,6 +347,7 @@ class TelaOrientacoesPersonalizadas(_BaseTelaNova):
 
     def montar(self):
         self.titulo()
+        self._cartao_recomendacao()
         orientacoes = [
             ("2º trimestre • Risco Baixo",
              "Manter caminhada leve e hidratação ao longo do dia. "
@@ -360,6 +367,69 @@ class TelaOrientacoesPersonalizadas(_BaseTelaNova):
             self.linha(card, texto)
             self.linha(card, f"Criada em: {criado}")
         self.fonte()
+
+    def _cartao_recomendacao(self):
+        """Recomendação do diferencial do projeto: dados -> orientação.
+
+        Agrega os sintomas do diário (banco quando disponível, dados
+        de demonstração quando não) e mostra o sintoma mais frequente
+        do período, com uma orientação genérica. Nunca prescreve
+        medicação nem dá diagnóstico; sem registros suficientes, diz
+        isso em vez de inventar. Ver recomendacoes.py.
+        """
+        agregado, fonte = buscar_recomendacao(self.usuario, self.perfil)
+        card = self.card("Recomendações baseadas nos seus dados")
+        if fonte == "banco":
+            origem = (
+                "os registros das gestantes vinculadas a você"
+                if self.perfil == "profissional"
+                else "seus registros do diário"
+            )
+        else:
+            origem = "dados de demonstração"
+        self.linha(card, f"Fonte: {origem}.", negrito=True)
+        topo = recomendacao_principal(agregado)
+        if topo is None:
+            self.linha(
+                card,
+                "Sem registros suficientes para recomendar. Registre o "
+                "diário por alguns dias que a recomendação aparece aqui.",
+            )
+            return
+        if self.perfil == "profissional":
+            gestantes = agregado.get("total_gestantes")
+            if fonte == "banco" and gestantes:
+                alcance = f"entre {gestantes} gestantes vinculadas a você"
+            else:
+                alcance = "entre as gestantes de demonstração"
+            self.linha(
+                card,
+                f"{topo['nome']} foi o sintoma mais registrado {alcance}: "
+                f"{topo['total']} menções.",
+                negrito=True,
+            )
+        else:
+            semanas = topo.get("semanas") or []
+            if len(semanas) > 1:
+                periodo = f", nas semanas {semanas[0]} a {semanas[-1]}"
+            elif len(semanas) == 1:
+                periodo = f", na semana {semanas[0]}"
+            else:
+                periodo = ""
+            self.linha(
+                card,
+                f"{topo['nome']} foi o sintoma mais registrado: "
+                f"{topo['total']} de {agregado['total_registros']} "
+                f"registros{periodo}.",
+                negrito=True,
+            )
+        self.linha(card, texto_orientacao_generica(topo["nome"]))
+        self.linha(
+            card,
+            "Isto é uma sugestão geral a partir dos registros, não é "
+            "diagnóstico nem prescrição de remédio. Em dúvida, converse "
+            "com seu profissional de saúde.",
+        )
 
 
 # -------------------------------------------------------- 4. Exames
@@ -677,7 +747,7 @@ def montar_tela_nova(painel, chave, usuario=None, perfil="gestante"):
         scrollbar_button_hover_color="#d7658a",
     )
     corpo.pack(fill="both", expand=True, padx=6, pady=6)
-    _TELAS_POR_CHAVE[chave](corpo, usuario)
+    _TELAS_POR_CHAVE[chave](corpo, usuario, perfil=perfil)
     # Tela nova sempre começa no topo, de forma explícita: sem isso,
     # trocar de tela estando rolado para baixo parecia um "pulo"
     # para cima no meio da navegação.
