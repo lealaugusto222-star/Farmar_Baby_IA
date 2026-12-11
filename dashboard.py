@@ -17,6 +17,7 @@ from analise_gestacional import (
 from config_database import DatabaseConnectionError
 from repositorio_clinico import ErroPersistenciaClinica
 from repositorio_engajamento import RepositorioEngajamento
+from telas_novas import montar_tela_nova
 from ui_components import Sidebar
 import theme
 
@@ -174,25 +175,48 @@ class TelaDashboard:
             if isinstance(self.usuario, dict)
             else "Gestante"
         )
+        # Branch telas-foco (versão enxuta para a apresentação): o menu
+        # mostra SÓ as telas principais. As demais continuam no código
+        # (carregar_caderneta, carregar_assistente_ia etc.) e na branch
+        # telas-novas (versão completa); aqui elas só não aparecem no
+        # menu, para trazer de volta depois no curso.
         itens_menu = (
             ("inicio", "Início", "home", lambda: self.mudar_aba("inicio")),
-            (
-                "caderneta",
-                "Caderneta Digital",
-                "book",
-                lambda: self.mudar_aba("caderneta"),
-            ),
-            ("ia", "Assistente IA", "comments", lambda: self.mudar_aba("ia")),
-            (
-                "monitoramento",
-                "Monitoramento",
-                "heartbeat",
-                lambda: self.mudar_aba("monitoramento"),
-            ),
             ("diario", "Diário Gestacional", "calendar", lambda: self.mudar_aba("diario")),
             ("evolucao", "Minha Evolução", "heartbeat", lambda: self.mudar_aba("evolucao")),
-            ("orientacoes", "Checklist e Orientações", "calendar-check", lambda: self.mudar_aba("orientacoes")),
-            ("conteudos", "Conteúdos Educativos", "book", lambda: self.mudar_aba("conteudos")),
+            # Telas novas da gestante (branch telas-novas): cada item abre
+            # a sua tela DENTRO deste dashboard (mudar_aba), com o menu
+            # inteiro parado no lugar — nada de janela separada só com
+            # as telas novas (a antiga TelaNovas foi removida em 10/12:
+            # ela "separava a parte de baixo" e obrigava a apertar Sair
+            # para voltar aos itens originais).
+            # Rótulos distintos das seções já existentes, que continuam
+            # lendo o MySQL e NÃO foram substituídas pelas telas demo:
+            # "Diário Gestacional" (aba diario) x "Diário Detalhado"
+            # (tela nova), "Checklist e Orientações" (aba orientacoes) x
+            # "Tarefas e Checklist" / "Orientações Personalizadas",
+            # "Conteúdos Educativos" (aba conteudos) x "Conteúdos e
+            # Recursos". Trocar as abas existentes pelas telas demo
+            # seria uma regressão: elas mostrariam dados fixos no lugar
+            # dos dados reais do banco.
+            (
+                "nova-orientacoes",
+                "Orientações Personalizadas",
+                "comments",
+                lambda: self.mudar_aba("nova-orientacoes"),
+            ),
+            (
+                "nova-fetal",
+                "Acompanhamento Fetal",
+                "heartbeat",
+                lambda: self.mudar_aba("nova-fetal"),
+            ),
+            (
+                "nova-medicoes",
+                "Medições Pré-natais",
+                "eye",
+                lambda: self.mudar_aba("nova-medicoes"),
+            ),
         )
         self.sidebar = Sidebar(
             self.container_geral,
@@ -200,18 +224,16 @@ class TelaDashboard:
             perfil="Gestante",
             itens=itens_menu,
             comando_sair=self.master.abrir_login,
-            largura=270,
+            largura=300,
         )
         self.sidebar.pack(side="left", fill="y")
         self.menu_lateral = self.sidebar
         self.btn_inicio = self.sidebar.buttons["inicio"]
-        self.btn_caderneta = self.sidebar.buttons["caderneta"]
-        self.btn_ia = self.sidebar.buttons["ia"]
-        self.btn_monitoramento = self.sidebar.buttons["monitoramento"]
         self.btn_diario = self.sidebar.buttons["diario"]
         self.btn_evolucao = self.sidebar.buttons["evolucao"]
-        self.btn_orientacoes = self.sidebar.buttons["orientacoes"]
-        self.btn_conteudos = self.sidebar.buttons["conteudos"]
+        self.btn_nova_orientacoes = self.sidebar.buttons["nova-orientacoes"]
+        self.btn_nova_fetal = self.sidebar.buttons["nova-fetal"]
+        self.btn_nova_medicoes = self.sidebar.buttons["nova-medicoes"]
         self.btn_sair = self.sidebar.btn_sair
 
         self.painel_conteudo = theme.GradientFrame(self.container_geral)
@@ -376,6 +398,13 @@ class TelaDashboard:
             self.carregar_checklist_orientacoes()
         elif nome_aba == "conteudos":
             self.carregar_conteudos_educativos()
+        elif nome_aba.startswith("nova-"):
+            # Tela nova dentro deste dashboard: o menu inteiro fica no
+            # lugar e voltar a um item original é só clicar nele.
+            montar_tela_nova(
+                self.painel_conteudo, nome_aba[len("nova-"):],
+                self.usuario, perfil="gestante",
+            )
 
     def saudacao(self):
         """Mostra o primeiro nome da gestante logada (ou "Mamãe" no acesso de teste)"""

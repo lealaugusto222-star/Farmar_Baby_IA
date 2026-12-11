@@ -11,6 +11,7 @@ from analise_gestacional import grafico_distribuicao_por_trimestre
 from config_database import DatabaseConnectionError
 from repositorio_clinico import ErroPersistenciaClinica
 from repositorio_engajamento import RepositorioEngajamento
+from telas_novas import montar_tela_nova
 from ui_components import IconEntry, Sidebar, aplicar_mascara_digitos
 import theme
 
@@ -57,6 +58,10 @@ class TelaDashboardProfissional:
             if isinstance(self.usuario, dict)
             else "Profissional"
         )
+        # Branch telas-foco (versão enxuta para a apresentação): o menu
+        # mostra SÓ as telas principais. As demais continuam no código
+        # e na branch telas-novas (versão completa); aqui elas só não
+        # aparecem no menu, para trazer de volta depois no curso.
         itens_menu = (
             (
                 "coletivo",
@@ -76,11 +81,37 @@ class TelaDashboardProfissional:
                 "exclamation-triangle",
                 lambda: self.mudar_aba("alertas"),
             ),
+            # Telas novas do profissional (branch telas-novas): cada item
+            # abre a sua tela DENTRO deste dashboard (mudar_aba), com o
+            # menu inteiro parado no lugar — nada de janela separada só
+            # com as telas novas (a antiga TelaNovas foi removida em
+            # 10/12: ela "separava a parte de baixo" e obrigava a
+            # apertar Sair para voltar aos itens originais).
+            # Só as telas do perfil profissional (ver
+            # telas_novas.TELAS_POR_PERFIL).
             (
-                "agenda",
-                "Agenda do Dia",
-                "calendar-check",
-                lambda: self.mudar_aba("agenda"),
+                "nova-indicadores",
+                "Indicadores e Análises",
+                "search",
+                lambda: self.mudar_aba("nova-indicadores"),
+            ),
+            (
+                "nova-orientacoes",
+                "Orientações Personalizadas",
+                "comments",
+                lambda: self.mudar_aba("nova-orientacoes"),
+            ),
+            (
+                "nova-fetal",
+                "Acompanhamento Fetal",
+                "heartbeat",
+                lambda: self.mudar_aba("nova-fetal"),
+            ),
+            (
+                "nova-medicoes",
+                "Medições Pré-natais",
+                "eye",
+                lambda: self.mudar_aba("nova-medicoes"),
             ),
         )
         self.sidebar = Sidebar(
@@ -91,13 +122,17 @@ class TelaDashboardProfissional:
             comando_sair=self.master.abrir_login,
             accent_color=self.COR_ATIVO,
             hover_color=self.COR_MENU_HOVER,
+            largura=300,
         )
         self.sidebar.pack(side="left", fill="y")
         self.menu_lateral = self.sidebar
         self.btn_pacientes = self.sidebar.buttons["pacientes"]
         self.btn_coletivo = self.sidebar.buttons["coletivo"]
         self.btn_alertas = self.sidebar.buttons["alertas"]
-        self.btn_agenda = self.sidebar.buttons["agenda"]
+        self.btn_nova_indicadores = self.sidebar.buttons["nova-indicadores"]
+        self.btn_nova_fetal = self.sidebar.buttons["nova-fetal"]
+        self.btn_nova_medicoes = self.sidebar.buttons["nova-medicoes"]
+        self.btn_nova_orientacoes = self.sidebar.buttons["nova-orientacoes"]
         self.btn_sair = self.sidebar.btn_sair
 
         # 2. PAINEL DE CONTEÚDO
@@ -136,6 +171,7 @@ class TelaDashboardProfissional:
             )
             self.locais = self.repositorio.listar_locais()
             self.erro_dados = None
+            self.preparar_resumo_coletivo()
         except (DatabaseConnectionError, mysql.connector.Error) as erro:
             self.logger.error(
                 "Falha ao carregar dados profissionais do MySQL: tipo=%s",
@@ -145,10 +181,142 @@ class TelaDashboardProfissional:
             self.consultas = []
             self.alertas = []
             self.locais = []
+            self.resumo_coletivo = []
             self.erro_dados = (
                 "Não foi possível carregar os dados profissionais do MySQL. "
                 "Verifique a conexão e tente novamente."
             )
+
+    @staticmethod
+    def _parse_data(valor):
+        """Converte um valor de data do MySQL (date/datetime/str) em date."""
+        if valor is None:
+            return None
+        if isinstance(valor, datetime):
+            return valor.date()
+        if isinstance(valor, date):
+            return valor
+        texto = str(valor).strip()
+        for formato in ("%Y-%m-%d", "%Y-%m-%d %H:%M:%S", "%d/%m/%Y"):
+            try:
+                return datetime.strptime(texto, formato).date()
+            except ValueError:
+                continue
+        try:
+            return datetime.fromisoformat(texto).date()
+        except ValueError:
+            return None
+
+    @staticmethod
+    def _trimestre_por_semanas(semanas):
+        """Trimestre (1/2/3) a partir da semana gestacional, ou None."""
+        if semanas is None:
+            return None
+        try:
+            semanas = int(semanas)
+        except (TypeError, ValueError):
+            return None
+        if not 1 <= semanas <= 42:
+            return None
+        if semanas < 14:
+            return 1
+        if semanas < 28:
+            return 2
+        return 3
+
+    @classmethod
+    def _trimestre_da_paciente(cls, paciente, hoje=None):
+        """Deriva (trimestre, semanas) da paciente, ou (None, None).
+
+        Primeiro pela data provável de concepção (semanas desde a
+        concepção); sem ela, pela data provável do parto (40 semanas
+        menos o tempo restante). Sem nenhuma das duas, não há como
+        derivar o trimestre — e nada é inventado no lugar.
+        """
+        hoje = hoje or date.today()
+        concepcao = cls._parse_data(paciente.get("data_provavel_concepcao"))
+        if concepcao is not None:
+            semanas = (hoje - concepcao).days // 7
+            trimestre = cls._trimestre_por_semanas(semanas)
+            if trimestre is not None:
+                return trimestre, semanas
+        dpp = cls._parse_data(paciente.get("data_provavel_parto"))
+        if dpp is not None:
+            semanas = 40 - (dpp - hoje).days // 7
+            trimestre = cls._trimestre_por_semanas(semanas)
+            if trimestre is not None:
+                return trimestre, semanas
+        return None, None
+
+    def preparar_resumo_coletivo(self):
+        """Preenche self.resumo_coletivo a partir de self.PACIENTES.
+
+        Antes este método não existia e resumo_coletivo ficava sempre
+        vazio, então o Painel Coletivo mostrava total 0 e o gráfico
+        "Sem dados de trimestre" mesmo com pacientes vinculadas.
+
+        Uma linha base por paciente (id_usuario, trimestre,
+        semana_gestacional) alimenta o total e o gráfico por
+        trimestre; uma linha por sintoma registrado no diário da
+        paciente alimenta o ranking de sintomas. Só usa o que está
+        no banco: sem pacientes vinculadas, o resumo fica vazio e o
+        painel continua mostrando total 0 — com aviso na tela.
+        """
+        self.resumo_coletivo = []
+        self.erro_coletivo = None
+        listar_diario = getattr(
+            self.repositorio, "listar_registros_diario", None
+        )
+        for paciente in self.PACIENTES:
+            paciente_id = paciente.get("id")
+            if not isinstance(paciente_id, int):
+                continue
+            trimestre, semanas = self._trimestre_da_paciente(paciente)
+            self.resumo_coletivo.append(
+                {
+                    "id_usuario": paciente_id,
+                    "trimestre": trimestre,
+                    "semana_gestacional": semanas,
+                    "sintoma": None,
+                    "frequencia": 0,
+                }
+            )
+            if listar_diario is None:
+                continue
+            try:
+                registros = listar_diario(paciente_id)
+            except Exception as erro:  # noqa: BLE001 - diário é opcional
+                self.logger.warning(
+                    "Falha ao carregar o diário da paciente %s: tipo=%s",
+                    paciente_id,
+                    type(erro).__name__,
+                )
+                if self.erro_coletivo is None:
+                    self.erro_coletivo = (
+                        "Não foi possível carregar os sintomas do "
+                        "diário de todas as pacientes; o ranking de "
+                        "sintomas pode estar incompleto."
+                    )
+                continue
+            contagem = Counter()
+            for registro in registros or []:
+                for sintoma in registro.get("sintomas") or []:
+                    if isinstance(sintoma, dict):
+                        nome = sintoma.get("nome")
+                    else:
+                        nome = str(sintoma)
+                    if nome:
+                        contagem[str(nome).strip()] += 1
+            for nome, frequencia in contagem.items():
+                self.resumo_coletivo.append(
+                    {
+                        "id_usuario": paciente_id,
+                        "trimestre": trimestre,
+                        "semana_gestacional": semanas,
+                        "sintoma": nome,
+                        "frequencia": frequencia,
+                    }
+                )
 
     @staticmethod
     def formatar_data(data_iso):
@@ -237,13 +405,20 @@ class TelaDashboardProfissional:
             self.carregar_alertas()
         elif nome_aba == "agenda":
             self.carregar_agenda()
+        elif nome_aba.startswith("nova-"):
+            # Tela nova dentro deste dashboard: o menu inteiro fica no
+            # lugar e voltar a um item original é só clicar nele.
+            montar_tela_nova(
+                self.painel_conteudo, nome_aba[len("nova-"):],
+                self.usuario, perfil="profissional",
+            )
 
     # --- COMPONENTES REUTILIZÁVEIS ---
     def titulo_aba(self, titulo, subtitulo):
         ctk.CTkLabel(
             self.painel_conteudo,
             text=titulo,
-            font=("Arial", 22, "bold"),
+            font=("Arial", 26, "bold"),
             text_color=self.COR_TITULO,
             anchor="w",
         ).pack(
@@ -255,7 +430,7 @@ class TelaDashboardProfissional:
         ctk.CTkLabel(
             self.painel_conteudo,
             text=subtitulo,
-            font=("Arial", 12),
+            font=("Arial", 14),
             text_color=self.COR_TEXTO,
             anchor="w",
         ).pack(
@@ -322,6 +497,24 @@ class TelaDashboardProfissional:
             font=("Arial", 11),
             text_color=self.COR_TEXTO,
         ).pack(pady=(0, 10))
+        if total_gestantes == 0 and self.erro_dados is None:
+            # Sem vínculo não há o que agregar: diz isso na tela em
+            # vez de deixar só o zero sem explicação.
+            texto_sem_vinculo = (
+                "Entre em uma conta profissional para consultar "
+                "registros autorizados."
+                if self.id_profissional() is None
+                else "Nenhuma gestante vinculada a esta conta. Rode o "
+                "seed (python popular_banco_demo.py) ou cadastre "
+                "consultas para vincular pacientes."
+            )
+            ctk.CTkLabel(
+                resumo,
+                text=texto_sem_vinculo,
+                font=("Arial", 11),
+                text_color=self.COR_TEXTO,
+                wraplength=850,
+            ).pack(fill="x", padx=15, pady=(0, 10))
 
         corpo = ctk.CTkScrollableFrame(
             self.painel_conteudo,
@@ -337,6 +530,11 @@ class TelaDashboardProfissional:
             {
                 "id_usuario": linha["id_usuario"],
                 "trimestre": linha.get("trimestre"),
+                # Redundância proposital: o gráfico também deriva o
+                # trimestre da semana gestacional, então uma paciente
+                # sem trimestre derivado ainda entra no gráfico se
+                # tiver semana válida.
+                "semana_gestacional": linha.get("semana_gestacional"),
             }
             for linha in self.resumo_coletivo
         ]

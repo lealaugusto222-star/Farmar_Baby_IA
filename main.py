@@ -1,6 +1,7 @@
 import customtkinter as ctk
 
 import theme
+from ui_components import instalar_rolagem_sob_cursor
 
 theme.instalar_tema()
 
@@ -20,7 +21,14 @@ class App(ctk.CTk):
         # Abre ocupando a tela inteira, seja qual for o monitor
         self.after(0, self.maximizar)
 
+        # Roda do mouse rola o quadro sob o cursor mesmo quando o foco
+        # está num botão do menu (no Windows o <MouseWheel> vai para o
+        # widget com foco, e o conteúdo parecia travado no topo).
+        instalar_rolagem_sob_cursor(self)
+
         # Inicia o programa direto na tela de login
+        self.usuario_atual = None
+        self.perfil_atual = "gestante"
         self.abrir_login()
 
     def maximizar(self):
@@ -45,13 +53,17 @@ class App(ctk.CTk):
         TelaCadastro(self)
 
     def abrir_dashboard(self, usuario=None):
+        self.usuario_atual = usuario
+        self.perfil_atual = "gestante"
         self.limpar_janela()
         from dashboard import TelaDashboard
         TelaDashboard(self, usuario)
 
     def abrir_dashboard_profissional(self, usuario=None):
+        self.usuario_atual = usuario
+        self.perfil_atual = "profissional"
         self.limpar_janela()
-        
+
         # Painel exclusivo do médico/profissional de saúde
         from dashboard_profissional import TelaDashboardProfissional
         TelaDashboardProfissional(self, usuario)
