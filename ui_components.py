@@ -146,13 +146,9 @@ class PainelInstitucional(ctk.CTkFrame):
                 text_color="#b84f73",
             ).pack(pady=(12, 24))
 
-        ctk.CTkLabel(
-            conteudo,
-            text="Cuidando de quem\ngera o futuro.",
-            font=("Segoe UI", 22, "bold"),
-            text_color=theme.TEXTO,
-            justify="center",
-        ).pack(pady=(4, 8))
+        # O slogan "Cuidando de quem gera o futuro" já existe, menor, dentro
+        # da própria imagem do logo (foto_login.png); não repetir em negrito
+        # aqui para não aparecer duas vezes na tela de login.
         ctk.CTkLabel(
             conteudo,
             text=mensagem,

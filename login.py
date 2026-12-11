@@ -23,6 +23,40 @@ def preparar_logo(caminho, altura_desejada):
     return _preparar_logo(caminho, altura_desejada)
 
 
+# Contas de demonstração criadas pelo seed (popular_banco_demo.py), usadas
+# pelo "Entrar como convidado" para a apresentação não precisar digitar
+# e-mail e senha. Sem a senha aqui: o convidado só lê os dados do seed.
+CONTAS_DEMO_CONVIDADO = {
+    "gestante": "demo@farmarbaby.local",  # Ana Paula Silva
+    "profissional": "mariana.costa@farmarbaby.local",  # Dra. Mariana Costa
+}
+
+
+def _usuario_convidado_demo(tipo_perfil):
+    """Conta demo do seed para o perfil, ou None sem banco/sem seed.
+
+    Devolve o dicionário no formato que os dashboards esperam (id real do
+    banco, nome, e-mail, tipo), sem a chave "convidado": com o id real, as
+    telas leem os dados do seed (diário, evolução, orientações, pacientes,
+    painel coletivo) em vez da demonstração fixa.
+    """
+    email_demo = CONTAS_DEMO_CONVIDADO.get(tipo_perfil)
+    if email_demo is None:
+        return None
+    try:
+        dados = banco.obter_usuario(email_demo)
+    except banco.ErroBanco:
+        return None
+    if not dados:
+        return None
+    return {
+        "id": dados["id"],
+        "nome": dados["nome"],
+        "email": dados["email"],
+        "tipo": dados["tipo"],
+    }
+
+
 class TelaLogin:
     def __init__(self, master):
         self.master = master
@@ -179,20 +213,30 @@ class TelaLogin:
         return "break"
 
     def entrar_como_convidado(self):
-        """Permite acesso imediato em modo demonstração sem informar e-mail ou senha."""
+        """Entra como convidado com a conta demo do perfil selecionado.
+
+        Para a apresentação, o convidado não digita e-mail nem senha: com
+        Gestante selecionado, entra como a gestante demo Ana Paula Silva; com
+        Profissional, como a Dra. Mariana Costa — nos dois casos com os dados
+        do seed (diário, evolução, orientações, pacientes, painel coletivo).
+        A conta é buscada no banco pelo e-mail demo; sem banco ou sem seed,
+        cai para a demonstração fixa de antes (id 1), sem quebrar o login.
+        """
         tipo_perfil = self.perfil_selecionado.get().lower()
-        nome = (
-            "Convidada (Demo)"
-            if tipo_perfil == "gestante"
-            else "Profissional Convidado (Demo)"
-        )
-        usuario = {
-            "id": 1,
-            "nome": nome,
-            "email": "convidado@farmarbaby.demo",
-            "tipo": tipo_perfil,
-            "convidado": True,
-        }
+        usuario = _usuario_convidado_demo(tipo_perfil)
+        if usuario is None:
+            nome = (
+                "Convidada (Demo)"
+                if tipo_perfil == "gestante"
+                else "Profissional Convidado (Demo)"
+            )
+            usuario = {
+                "id": 1,
+                "nome": nome,
+                "email": "convidado@farmarbaby.demo",
+                "tipo": tipo_perfil,
+                "convidado": True,
+            }
         if tipo_perfil == "gestante":
             self.master.abrir_dashboard(usuario)
         else:

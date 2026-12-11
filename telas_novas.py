@@ -440,12 +440,14 @@ class TelaOrientacoesPersonalizadas(_BaseTelaNova):
         """Recomendação do diferencial do projeto: dados -> orientação.
 
         O padrão tem que saltar aos olhos na apresentação: número
-        grande com a porcentagem do sintoma mais frequente, a linha
-        "Padrão da base" com os números, e um gráfico de barras com
-        a frequência dos sintomas no período. Texto enxuto, em frases
-        curtas. Nunca prescreve medicação nem dá diagnóstico; sem
-        registros suficientes, diz isso em vez de inventar.
-        Ver recomendacoes.py.
+        grande com a porcentagem do sintoma mais frequente, a
+        explicação do que ele significa LOGO AO LADO do número (em
+        linguagem simples, para a paciente não se assustar: é um
+        padrão dos registros, não um alerta), a linha "Padrão da
+        base" com os números e um gráfico de barras com a frequência
+        dos sintomas no período. Texto enxuto, em frases curtas.
+        Nunca prescreve medicação nem dá diagnóstico; sem registros
+        suficientes, diz isso em vez de inventar. Ver recomendacoes.py.
         """
         agregado, fonte = buscar_recomendacao(self.usuario, self.perfil)
         card = self.card("Recomendações baseadas nos seus dados")
@@ -467,17 +469,25 @@ class TelaOrientacoesPersonalizadas(_BaseTelaNova):
             )
             return
         numero, legenda, padrao = self._destaque_padrao(agregado, topo)
+        explicacao = self._explicacao_padrao(agregado, topo)
+        quadro = ctk.CTkFrame(card, fg_color="transparent")
+        quadro.pack(fill="x", padx=16, pady=(8, 4))
+        quadro.grid_columnconfigure(1, weight=1)
         ctk.CTkLabel(
-            card, text=numero, font=("Segoe UI", 52, "bold"),
+            quadro, text=numero, font=("Segoe UI", 52, "bold"),
             text_color="#C65378", anchor="w",
-        ).pack(fill="x", padx=16, pady=(8, 0))
+        ).grid(row=0, column=0, sticky="nw", padx=(0, 16))
         ctk.CTkLabel(
-            card, text=legenda, font=("Segoe UI", 19, "bold"),
+            quadro, text=explicacao, font=("Segoe UI", 15),
+            text_color=theme.TEXTO, anchor="nw", wraplength=430,
+            justify="left",
+        ).grid(row=0, column=1, sticky="nsew", pady=(12, 0))
+        ctk.CTkLabel(
+            quadro, text=legenda, font=("Segoe UI", 19, "bold"),
             text_color=theme.TEXTO, anchor="w", wraplength=620,
             justify="left",
-        ).pack(fill="x", padx=16, pady=(0, 2))
+        ).grid(row=1, column=0, columnspan=2, sticky="ew", pady=(2, 0))
         self.linha(card, padrao, negrito=True)
-        self.linha(card, texto_orientacao_curta(topo["nome"]))
         self.linha(card, "Converse com seu profissional de saúde.")
         self.linha(
             card,
@@ -485,6 +495,32 @@ class TelaOrientacoesPersonalizadas(_BaseTelaNova):
             "nem prescrição de remédio.",
         )
         self._grafico_sintomas(agregado)
+
+    def _explicacao_padrao(self, agregado, topo):
+        """Explicação simples e tranquilizadora ao lado do número grande.
+
+        A paciente olha o % e já entende o que ele significa, sem se
+        assustar: é um padrão dos registros, não um alerta. Gestante:
+        "você sentiu". Profissional: "apareceu" nas gestantes
+        vinculadas. Sem jargão, sem número inventado.
+        """
+        nome = topo["nome"]
+        curta = texto_orientacao_curta(nome)
+        if self.perfil == "profissional":
+            gestantes = topo.get("gestantes")
+            total_gest = agregado.get("total_gestantes")
+            if gestantes is not None and total_gest:
+                return (
+                    f"Em {gestantes} de {total_gest} gestantes "
+                    f"vinculadas apareceu {nome.lower()}. {curta} "
+                    f"Isso é um padrão da base, não um alerta."
+                )
+        total = agregado.get("total_registros", 0)
+        return (
+            f"Em {topo['total']} de {total} registros você sentiu "
+            f"{nome.lower()}. {curta} Isso é um padrão dos seus "
+            f"registros, não um alerta."
+        )
 
     def _destaque_padrao(self, agregado, topo):
         """Número grande, legenda e linha "Padrão da base" do cartão.
@@ -783,44 +819,177 @@ class TelaIndicadoresAnalises(_BaseTelaNova):
 
     def montar(self):
         self.titulo()
+        dados = self._dados_indicadores()
         card = self.card("Gestantes por trimestre e por risco")
         fig = self.figura("Gestantes por trimestre e por risco")
         ax1, ax2 = fig.subplots(1, 2)
-        tri = pd.cut(DEMO_GESTANTES["semanas_gestacao"], bins=[0, 13, 27, 42],
-                     labels=["1º tri", "2º tri", "3º tri"])
-        contagem = tri.value_counts().sort_index()
+        if dados is not None:
+            contagem = pd.Series(dados["trimestre"])
+            contagem_risco = pd.Series(dados["risco"])
+            fb1 = (
+                "Por trimestre: "
+                + "; ".join(f"{k}: {v}" for k, v in contagem.items())
+                + ". Por risco: "
+                + "; ".join(f"{k}: {v}" for k, v in contagem_risco.items())
+                + "."
+            )
+        else:
+            tri = pd.cut(DEMO_GESTANTES["semanas_gestacao"],
+                         bins=[0, 13, 27, 42],
+                         labels=["1º tri", "2º tri", "3º tri"])
+            contagem = tri.value_counts().sort_index()
+            contagem_risco = DEMO_GESTANTES["risco"].value_counts()
+            fb1 = ("Por trimestre: 0 no 1º, 3 no 2º e 2 no 3º. "
+                   "Por risco: Baixo 3, Médio 1, Alto 1.")
         ax1.bar(contagem.index.astype(str), contagem.values, color=ROSA)
         self.rotulos_barras(ax1, contagem.values)
         ax1.set_ylabel("Gestantes"); ax1.set_title("Por trimestre")
-        contagem_risco = DEMO_GESTANTES["risco"].value_counts()
         ax2.bar(contagem_risco.index, contagem_risco.values, color=ROSA_CLARO)
         self.rotulos_barras(ax2, contagem_risco.values)
         ax2.set_ylabel("Gestantes"); ax2.set_title("Por risco")
         fig.tight_layout(rect=[0, 0, 1, 0.93])
-        self.grafico(card, fig,
-                     "Por trimestre: 0 no 1º, 3 no 2º e 2 no 3º. "
-                     "Por risco: Baixo 3, Médio 1, Alto 1.")
+        self.grafico(card, fig, fb1)
         card = self.card("Consultas por status e alertas por prioridade")
         fig = self.figura("Consultas por status e alertas por prioridade")
         ax1, ax2 = fig.subplots(1, 2)
-        contagem = DEMO_CONSULTAS["status"].value_counts()
+        if dados is not None and dados.get("consultas"):
+            contagem = pd.Series(dados["consultas"])
+            fb_cons = "; ".join(f"{k}: {v}" for k, v in contagem.items())
+        else:
+            contagem = DEMO_CONSULTAS["status"].value_counts()
+            fb_cons = "Consultas: Confirmada 2, Agendada 3."
         ax1.bar(contagem.index, contagem.values, color=ROSA)
         self.rotulos_barras(ax1, contagem.values)
         ax1.set_ylabel("Consultas"); ax1.set_title("Consultas por status")
-        contagem = DEMO_ALERTAS["prioridade"].value_counts()
+        if dados is not None and dados.get("alertas"):
+            contagem = pd.Series(dados["alertas"])
+            fb_alert = "; ".join(f"{k}: {v}" for k, v in contagem.items())
+        else:
+            contagem = DEMO_ALERTAS["prioridade"].value_counts()
+            fb_alert = "Alertas: Alta 1, Média 1, Baixa 1."
         ax2.bar(contagem.index, contagem.values, color=ROSA_CLARO)
         self.rotulos_barras(ax2, contagem.values)
         ax2.set_ylabel("Alertas"); ax2.set_title("Alertas por prioridade")
         fig.tight_layout(rect=[0, 0, 1, 0.93])
-        self.grafico(card, fig,
-                     "Consultas: Confirmada 2, Agendada 3. "
-                     "Alertas: Alta 1, Média 1, Baixa 1.")
+        self.grafico(card, fig, fb_cons + " " + fb_alert)
         card = self.card("Indicadores das views")
-        self.linha(card, "v_indicadores_prenatal_demo: 5 gestantes em "
-                         "acompanhamento, 1 em alto risco.")
-        self.linha(card, "v_indicadores_neonatais_demo: 1 bebê em "
-                         "acompanhamento pós-parto, nenhum alerta ativo.")
+        if dados is not None:
+            self.linha(card, f"v_indicadores_prenatal_demo: "
+                             f"{dados['total_gestantes']} gestantes em "
+                             f"acompanhamento, {dados['alto_risco']} em "
+                             f"alto risco.")
+            if dados.get("bebes") is not None:
+                self.linha(card, f"v_indicadores_neonatais_demo: "
+                                 f"{dados['bebes']} bebês em acompanhamento "
+                                 f"pós-parto, "
+                                 f"{dados.get('alertas_neo_ativos') or 0} "
+                                 f"alertas ativos.")
+            else:
+                self.linha(card, "v_indicadores_neonatais_demo: 1 bebê em "
+                                 "acompanhamento pós-parto, nenhum alerta "
+                                 "ativo.")
+        else:
+            self.linha(card, "v_indicadores_prenatal_demo: 5 gestantes em "
+                             "acompanhamento, 1 em alto risco.")
+            self.linha(card, "v_indicadores_neonatais_demo: 1 bebê em "
+                             "acompanhamento pós-parto, nenhum alerta ativo.")
         self.fonte()
+
+    def _dados_indicadores(self):
+        """Agregados do banco para a profissional, ou None (demonstração).
+
+        Trimestre e risco vêm da tabela gestantes do demo.sql, que o
+        seed grava com as 88 gestantes (observações [DEMO-PRE-SEED-*]).
+        Consultas e alertas vêm das tabelas do app, só das pacientes
+        vinculadas à profissional logada. Sem banco, sem login real,
+        sem tabela ou sem linha, volta a demonstração fixa de antes.
+        """
+        if self.perfil != "profissional":
+            return None
+        profissional_id = _id_usuario(self.usuario)
+        if profissional_id is None:
+            return None
+        try:
+            from repositorio_engajamento import RepositorioEngajamento
+
+            repo = RepositorioEngajamento()
+            linhas = repo.fetch_all(
+                "SELECT semanas_gestacao, risco FROM gestantes "
+                "WHERE observacoes LIKE '[DEMO-PRE-SEED-%'"
+            )
+        except Exception:
+            return None
+        if not linhas:
+            return None
+        trimestre = {"1º tri": 0, "2º tri": 0, "3º tri": 0}
+        risco = {"Baixo": 0, "Médio": 0, "Alto": 0}
+        for linha in linhas:
+            semanas = linha.get("semanas_gestacao")
+            if semanas is not None:
+                try:
+                    semanas = int(semanas)
+                except (TypeError, ValueError):
+                    semanas = None
+            if semanas is not None:
+                chave = ("1º tri" if semanas <= 13
+                         else "2º tri" if semanas <= 27 else "3º tri")
+                trimestre[chave] += 1
+            rotulo_risco = (linha.get("risco") or "").strip()
+            if rotulo_risco in risco:
+                risco[rotulo_risco] += 1
+        dados = {
+            "trimestre": trimestre,
+            "risco": risco,
+            "total_gestantes": len(linhas),
+            "alto_risco": risco["Alto"],
+            "consultas": None,
+            "alertas": None,
+            "bebes": None,
+            "alertas_neo_ativos": None,
+        }
+        try:
+            consultas = repo.listar_consultas_profissional(profissional_id)
+            contagem = {}
+            for linha in consultas:
+                rotulo = {"agendado": "Agendada",
+                          "concluido": "Concluída",
+                          "cancelado": "Cancelada"}.get(
+                              (linha.get("situacao") or "").strip().lower(),
+                              (linha.get("situacao") or "").strip())
+                if rotulo:
+                    contagem[rotulo] = contagem.get(rotulo, 0) + 1
+            if contagem:
+                dados["consultas"] = dict(
+                    sorted(contagem.items(), key=lambda kv: -kv[1]))
+        except Exception:
+            pass
+        try:
+            alertas = repo.listar_alertas_profissional(profissional_id)
+            contagem = {}
+            for linha in alertas:
+                rotulo = {"alta": "Alta", "media": "Média",
+                          "baixa": "Baixa"}.get(
+                              (linha.get("gravidade") or "").strip().lower())
+                if rotulo:
+                    contagem[rotulo] = contagem.get(rotulo, 0) + 1
+            if contagem:
+                dados["alertas"] = dict(
+                    sorted(contagem.items(), key=lambda kv: -kv[1]))
+        except Exception:
+            pass
+        try:
+            linha = repo.fetch_one(
+                "SELECT COUNT(*) AS total FROM bebes_demo")
+            if linha:
+                dados["bebes"] = int(linha["total"])
+            linha = repo.fetch_one(
+                "SELECT COUNT(*) AS total FROM alertas_neonatais_demo "
+                "WHERE resolvido = 0")
+            if linha:
+                dados["alertas_neo_ativos"] = int(linha["total"])
+        except Exception:
+            pass
+        return dados
 
 
 # --------------------------------------- 10. Locais e Profissionais

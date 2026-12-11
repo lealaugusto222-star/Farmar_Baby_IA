@@ -24,6 +24,11 @@ Login demo criado por este script (só demonstração):
     Profissional:  mariana.costa@farmarbaby.local / demo123
                    (Dra. Mariana Costa, Obstetrícia)
 
+O seed cria 88 gestantes demo no total (Ana + Beatriz, Camila,
+Daniela e Eduarda + 83 novas com e-mails demoNN@farmarbaby.local),
+todas vinculadas à Dra. Mariana Costa por consulta, para o Painel
+Coletivo e os Indicadores do profissional mostrarem a base toda.
+
 ATENÇÃO — decisão deliberada sobre a origem dos registros:
 o app só mostra dados de usuários com origem_registro 'legado' ou
 'real' e lote_demo_id NULL (veja banco.validar_login,
@@ -76,11 +81,14 @@ Outras divergências conhecidas (não inventadas por cima):
   migrations e repositórios); o script lê as colunas que existirem
   (usuarios_id_usuario, data_provavel_parto, data_provavel_concepcao,
   tipo_sanguineo) e só usa essas.
-- As telas novas de telas_novas.py mostram dados demo fixos no código
-  (não leem o banco ainda). Popular o banco faz aparecer os gráficos
-  das telas JÁ EXISTENTES — "Minha Evolução" (sono e sintomas),
-  Diário, Checklist, Monitoramento, Caderneta e o painel do
-  profissional — que são as que estavam vazias na foto do usuário.
+- As telas novas de telas_novas.py mostram dados demo fixos no código,
+  com duas exceções que já leem o banco: Orientações Personalizadas
+  (a recomendação e a lista de orientações) e Indicadores e Análises
+  (trimestre, risco, consultas e alertas). Popular o banco faz
+  aparecer os gráficos das telas JÁ EXISTENTES — "Minha Evolução"
+  (sono e sintomas), Diário, Checklist, Monitoramento, Caderneta e
+  o painel do profissional — que são as que estavam vazias na foto
+  do usuário, além das duas telas novas ligadas ao banco.
 """
 
 import argparse
@@ -182,6 +190,72 @@ SINTOMAS = [
     ("Inchaço", "Comum"),
     ("Ansiedade", "Emocional"),
 ]
+
+# Mais gestantes demo (pedido do colega): o painel do profissional
+# mostrava só 5 pacientes. Com estas 83, o total chega a 88
+# (Ana + 4 nomeadas + 83 novas), todas vinculadas à Dra. Mariana
+# Costa por consulta. Semanas espalhadas de 8 a 38 (1º, 2º e 3º
+# trimestres) e riscos variados; e-mails demoNN@farmarbaby.local,
+# senha demo123 (a mesma das outras). Nomes brasileiros fictícios,
+# só para demonstração — nenhum dado real.
+NOMES_GESTANTES_NOVAS = [
+    "Alice Ferreira", "Amanda Ribeiro", "Ana Clara Souza",
+    "Bárbara Lima", "Beatriz Carvalho", "Bianca Almeida",
+    "Bruna Rocha", "Camila Ferreira", "Carla Mendes",
+    "Carolina Alves", "Cecília Barbosa", "Clara Nunes",
+    "Débora Castro", "Elisa Monteiro", "Fabiana Teixeira",
+    "Fernanda Rocha", "Gabriela Pinto", "Helena Duarte",
+    "Isabela Martins", "Jéssica Vieira", "Juliana Cardoso",
+    "Karina Lopes", "Larissa Gomes", "Letícia Araújo",
+    "Luana Freitas", "Luciana Ramos", "Manuela Correia",
+    "Marcela Vieira", "Marina Duarte", "Natália Cunha",
+    "Patrícia Sales", "Paula Rodrigues", "Priscila Torres",
+    "Rafaela Xavier", "Renata Barros", "Roberta Farias",
+    "Sabrina Moura", "Sara Fonseca", "Sofia Mendes",
+    "Tatiana Braga", "Thaís Nogueira", "Vanessa Moreira",
+    "Vera Lúcia Santos", "Vitória Melo", "Yasmin Peixoto",
+    "Aline Cardoso", "Andréa Pires", "Caroline Silva",
+    "Daiane Oliveira", "Eduarda Ramos", "Elenice Ferreira",
+    "Fabíola Santos", "Giovana Lima", "Ingrid Lopes",
+    "Jaqueline Mendes", "Kelly Cristina Rocha", "Laís Fernanda Costa",
+    "Lorena Almeida", "Luísa Fernandes", "Márcia Regina Souza",
+    "Michele Aparecida Lima", "Mônica Santos", "Nádia Ferreira",
+    "Paloma Ribeiro", "Raquel Alves", "Rosana Silva",
+    "Sandra Regina Costa", "Suelen Aparecida Mendes",
+    "Taís Regina Almeida", "Valéria Cristina Souza", "Viviane Lopes",
+    "Ana Beatriz Cardoso", "Ana Júlia Ferreira", "Maria Clara Ribeiro",
+    "Maria Eduarda Lima", "Maria Fernanda Alves", "Maria Helena Costa",
+    "Maria Luíza Souza", "Maria Vitória Almeida", "Ana Laura Mendes",
+    "Ana Luíza Gomes", "Júlia Beatriz Ramos", "Laura Beatriz Silva",
+]
+
+
+def _gestantes_novas():
+    """83 gestantes demo a partir dos nomes acima.
+
+    Semanas 8 a 38 (espalhadas nos 3 trimestres), risco variado
+    (metade Baixo, resto Médio/Alto) e dados coerentes com a idade.
+    """
+    gestantes = []
+    for i, nome in enumerate(NOMES_GESTANTES_NOVAS):
+        ano_nasc = 1988 + (i % 18)
+        gestantes.append({
+            "nome": nome,
+            "email": f"demo{i + 1:02d}@farmarbaby.local",
+            "telefone": f"(11) 98765-{1200 + i}",
+            "data_nascimento": date(ano_nasc, 1 + (i % 12),
+                                     1 + (i % 28)),
+            "idade": 2026 - ano_nasc,
+            "semanas": 8 + (i * 7) % 31,
+            "risco": ("Baixo", "Baixo", "Médio", "Alto")[i % 4],
+            "peso_kg": round(58.0 + (i % 20) * 0.9, 1),
+            "pressao": ("110/70 mmHg", "115/75 mmHg", "120/80 mmHg",
+                        "130/85 mmHg")[i % 4],
+        })
+    return gestantes
+
+
+GESTANTES_NOVAS = _gestantes_novas()
 
 # Pares de sintomas por registro do diário (14 registros, índices em
 # SINTOMAS). A distribuição é desigual de propósito, para o gráfico e
@@ -589,15 +663,22 @@ class Seed:
                 self.registrar_manifesto("sintomas", novo_id)
         return mapa
 
-    def popular_diario(self, usuario_id, gestante_id, semanas, mapa_sintomas):
-        """Diário no formato que existir: migration (id_usuario) ou demo."""
+    def popular_diario(self, usuario_id, gestante_id, semanas,
+                       mapa_sintomas, quantidade=14):
+        """Diário no formato que existir: migration (id_usuario) ou demo.
+
+        ``quantidade`` é o número de registros do diário (padrão 14,
+        como a Ana); as gestantes novas do volume de 88 usam 8, com
+        os 8 primeiros pares de PARES_SINTOMAS_DIARIO — o ranking
+        continua o mesmo (Náuseas no topo).
+        """
         if self.tem("diario_gestacional", "id_usuario", "data_registro",
                     "horas_sono"):
             self._popular_diario_migration(
-                usuario_id, semanas, mapa_sintomas
+                usuario_id, semanas, mapa_sintomas, quantidade
             )
         elif self.tem("diario_gestacional", "id_gestante", "data_registro"):
-            self._popular_diario_demo(gestante_id, semanas)
+            self._popular_diario_demo(gestante_id, semanas, quantidade)
         else:
             self.avisar(
                 "diario_gestacional não existe ou não tem as colunas "
@@ -605,12 +686,14 @@ class Seed:
                 "e o Diário vão continuar vazios."
             )
 
-    def _popular_diario_migration(self, usuario_id, semanas, mapa_sintomas):
+    def _popular_diario_migration(self, usuario_id, semanas,
+                                  mapa_sintomas, quantidade=14):
         humores = ["Bem", "Tranquila", "Cansada", "Ansiosa"]
         disposicoes = ["Disposta", "Animada", "Cansada"]
         nomes_sintomas = [nome for nome, _ in SINTOMAS]
-        for i in range(14):
-            dias_atras = (13 - i) * 4
+        pares = PARES_SINTOMAS_DIARIO[:quantidade]
+        for i, par in enumerate(pares):
+            dias_atras = (len(pares) - 1 - i) * 4
             data = self.hoje - timedelta(days=dias_atras)
             semana = max(1, semanas - dias_atras // 7)
             data_registro = datetime.combine(data, time(20, 0))
@@ -646,7 +729,7 @@ class Seed:
                 # no topo, demais em ordem decrescente — nunca um empate.
                 escolhidos = [
                     nomes_sintomas[indice]
-                    for indice in PARES_SINTOMAS_DIARIO[i]
+                    for indice in par
                 ]
                 for nome in escolhidos:
                     sid = mapa_sintomas.get(nome)
@@ -662,11 +745,11 @@ class Seed:
                     )
                     self.contar("registro_sintomas", inserido=True)
 
-    def _popular_diario_demo(self, gestante_id, semanas):
+    def _popular_diario_demo(self, gestante_id, semanas, quantidade=14):
         if gestante_id is None:
             return
-        for i in range(14):
-            dias_atras = (13 - i) * 4
+        for i in range(quantidade):
+            dias_atras = (quantidade - 1 - i) * 4
             data = self.hoje - timedelta(days=dias_atras)
             existe = self.fetchone(
                 "SELECT id_registro FROM diario_gestacional "
@@ -1134,7 +1217,7 @@ class Seed:
                 "SELECT id_profissional, nome FROM profissionais"
             ):
                 prof_ids[linha[1]] = linha[0]
-        todas = [GESTANTE_DEMO] + OUTRAS_GESTANTES
+        todas = [GESTANTE_DEMO] + OUTRAS_GESTANTES + GESTANTES_NOVAS
         for idx, g in enumerate(todas):
             linha = self.fetchone(
                 "SELECT id_gestante FROM gestantes WHERE nome = ? LIMIT 1",
@@ -1542,6 +1625,29 @@ class Seed:
                 self.popular_medicoes(uid, gestacao, g["semanas"], 4)
                 self.popular_fetal(gestacao, g["semanas"], 3)
 
+            # Volume maior (pedido do colega): mais 83 gestantes demo,
+            # para o Painel Coletivo e os Indicadores mostrarem 88 no
+            # total. Diário curto (8 registros) para o seed continuar
+            # rápido; o resto segue o mesmo volume das outras 4. Todas
+            # vinculadas à Dra. Mariana por consulta (vínculo criado
+            # em popular_consultas, como nas demais).
+            for g in GESTANTES_NOVAS:
+                uid = self.garantir_usuario(g, "gestante")
+                gestacao = self.garantir_gestacao(uid, g["semanas"])
+                self.popular_sinais_vitais(uid, g["semanas"], 3)
+                self.popular_diario(
+                    uid, gestantes_ids.get(g["nome"]),
+                    g["semanas"], mapa_sintomas, quantidade=8
+                )
+                self.popular_tarefas(uid)
+                self.popular_consultas(
+                    uid, mariana_id, gestacao, locais_reais
+                )
+                self.popular_orientacoes(uid, mariana_id)
+                self.popular_exames(uid, gestacao)
+                self.popular_medicoes(uid, gestacao, g["semanas"], 4)
+                self.popular_fetal(gestacao, g["semanas"], 3)
+
             # Tabelas do demo.sql (views de indicadores dependem delas).
             self.popular_alertas_demo(gestantes_ids)
             if "consultas" in self.tabelas and self.tem(
@@ -1604,7 +1710,10 @@ class Seed:
         print()
         print("ATENÇÃO: as telas novas de telas_novas.py mostram dados")
         print("demo fixos no código e ainda não leem o banco — popular o")
-        print("banco enche as telas JÁ EXISTENTES, não as novas.")
+        print("banco enche as telas JÁ EXISTENTES, não as novas, com duas")
+        print("exceções: Orientações Personalizadas (recomendação e lista")
+        print("de orientações leem o banco) e Indicadores e Análises")
+        print("(trimestre, risco, consultas e alertas leem o banco).")
         if self.avisos:
             print()
             print(f"Avisos ({len(self.avisos)}):")
