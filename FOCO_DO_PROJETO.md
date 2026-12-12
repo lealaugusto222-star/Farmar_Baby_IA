@@ -187,6 +187,24 @@ trimestre: 65% no 1º (11 de 17), 71% no 2º (29 de 41) e 80% no 3º
 novo (`--limpar --force` + `popular_banco_demo.py`) para ver esses
 números** — o banco atual ainda tem o padrão antigo de 100%.
 
+### Alertas e consultas de hoje: as 88 divididas (11/12)
+
+Antes a tela de Pacientes mostrava 88 no total, mas só 1 em alerta
+e 0 consultas hoje — a base parecia parada. Agora o seed divide
+as 88:
+- **Em alerta: 6 pacientes.** A Ana Paula Silva continua com o
+  alerta de pressão alta dela; mais 5 gestantes do volume ganham 1
+  alerta clínico cada (pressão alta ou exame pendente), com Alta,
+  Média e Baixa. Os Indicadores passam a mostrar 7 alertas (Alta 3,
+  Média 2, Baixa 2).
+- **Consultas hoje: 12.** As 12 primeiras gestantes do volume têm
+  uma consulta no dia em que o seed roda (data relativa, nunca
+  fixa), para o número valer no dia da apresentação. O total
+  continua 264 consultas (3 por gestante).
+- As 5 nomeadas não mudam e o padrão de Náuseas (73%) não muda.
+  **É preciso limpar e rodar o seed de novo (`--limpar --force` +
+  `popular_banco_demo.py`) para ver esses números.**
+
 ### Padrão visual único dos gráficos (11/12)
 
 Todos os gráficos do app (telas novas, Início e Minha Evolução) usam
@@ -225,3 +243,29 @@ O comportamento de salvar (MySQL, origem entrada manual) não mudou.
    Painel Coletivo / Indicadores do profissional.
 3. **O que dá para entregar**: as telas FOCO da tabela acima. O resto
    é apoio ou fica para depois.
+
+### Ordem sugerida para mostrar as telas (olho do público, 11/12)
+
+1. **Login** (10 s) — entrar como convidado na aba Gestante. Mostra
+   que há dois perfis sem gastar tempo.
+2. **Início da gestante** (30 s) — só os 4 cartões de sinais vitais
+   + "Próxima consulta". Não clicar em "Quer conversar com a
+   assistente?" (fora do foco).
+3. **Diário Gestacional** (30 s) — "é aqui que tudo começa: a
+   gestante registra como está se sentindo". Avisar em voz alta que
+   a Ana já tem 14 registros (a tela mostra só o formulário).
+4. **Minha Evolução** (1 min) — o padrão aparece: sono por semana +
+   "Sintomas mais registrados" (Náuseas 9 • 64%).
+5. **Orientações Personalizadas (gestante)** (1 min) — **o centro**:
+   o cartão 64% com a explicação ao lado. Ler a frase em voz alta.
+6. **Painel Coletivo** (1 min) — virada para o profissional: 88
+   gestantes, rosca por trimestre (17/41/30), ranking de sintomas.
+7. **Orientações Personalizadas (profissional)** (1 min) — o
+   fechamento do diferencial: 73%, 64 de 88, por trimestre
+   (65%/71%/80%).
+8. **Indicadores e Análises** (30 s) — o resumo executivo (88, 21 em
+   alto risco, 264 consultas, 7 alertas). Fechar aqui.
+9. **Se sobrar tempo (ou nem mostrar):** Pacientes + Detalhes (10 s,
+   fechar com o botão "Fechar"), Alertas (só citar). **Fetal e
+   Medições por último e avisando que são demonstração** — os
+   gráficos ainda são valores fixos de exemplo, não leem o banco.

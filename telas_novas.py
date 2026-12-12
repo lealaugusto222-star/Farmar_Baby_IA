@@ -469,7 +469,7 @@ ORIENTACOES_DEMO = [
 
 class TelaOrientacoesPersonalizadas(_BaseTelaNova):
     TITULO = "Orientações Personalizadas"
-    SUBTITULO = "Orientações do profissional, por trimestre e risco."
+    SUBTITULO = "Orientações enviadas pelo profissional de saúde."
     FONTE = ("orientacoes_profissionais (texto, criado_em) + view "
              "v_orientacoes_personalizadas_demo (trimestre/risco).")
     FONTE_SIMPLES = "Orientações enviadas pelo profissional."
@@ -482,7 +482,7 @@ class TelaOrientacoesPersonalizadas(_BaseTelaNova):
             # são das pacientes vinculadas a ele.
             ctk.CTkLabel(
                 self.painel,
-                text="Visão do profissional — dados das suas pacientes vinculadas",
+                text="Visão do profissional — dados das suas pacientes acompanhadas",
                 font=("Segoe UI", 15, "bold"),
                 text_color="#C65378",
                 anchor="w",
@@ -554,7 +554,7 @@ class TelaOrientacoesPersonalizadas(_BaseTelaNova):
         card = self.card(titulo_cartao)
         if fonte == "banco":
             origem = (
-                "os registros das gestantes vinculadas a você"
+                "os registros das gestantes que você acompanha"
                 if self.perfil == "profissional"
                 else "seus registros do diário"
             )
@@ -569,7 +569,7 @@ class TelaOrientacoesPersonalizadas(_BaseTelaNova):
                 "diário por alguns dias que a recomendação aparece aqui.",
             )
             return
-        numero, legenda, padrao = self._destaque_padrao(agregado, topo)
+        numero, padrao = self._destaque_padrao(agregado, topo)
         explicacao = self._explicacao_padrao(agregado, topo)
         quadro = ctk.CTkFrame(card, fg_color="transparent")
         quadro.pack(fill="x", padx=16, pady=(8, 4))
@@ -583,11 +583,6 @@ class TelaOrientacoesPersonalizadas(_BaseTelaNova):
             text_color=theme.TEXTO, anchor="nw", wraplength=430,
             justify="left",
         ).grid(row=0, column=1, sticky="nsew", pady=(12, 0))
-        ctk.CTkLabel(
-            quadro, text=legenda, font=("Segoe UI", 19, "bold"),
-            text_color=theme.TEXTO, anchor="w", wraplength=620,
-            justify="left",
-        ).grid(row=1, column=0, columnspan=2, sticky="ew", pady=(2, 0))
         self.linha(card, padrao, negrito=True)
         if self.perfil == "profissional":
             self.linha(
@@ -620,7 +615,7 @@ class TelaOrientacoesPersonalizadas(_BaseTelaNova):
             if gestantes is not None and total_gest:
                 return (
                     f"Em {gestantes} de {total_gest} gestantes "
-                    f"vinculadas apareceu {nome.lower()}. {curta} "
+                    f"que você acompanha apareceu {nome.lower()}. {curta} "
                     f"Isso é um padrão da base, não um alerta."
                 )
         total = agregado.get("total_registros", 0)
@@ -631,13 +626,16 @@ class TelaOrientacoesPersonalizadas(_BaseTelaNova):
         )
 
     def _destaque_padrao(self, agregado, topo):
-        """Número grande, legenda e linha "Padrão da base" do cartão.
+        """Número grande e linha "Padrão" do cartão.
 
-        Retorna (numero, legenda, padrao). Gestante: % dos registros
-        dela com o sintoma. Profissional: % das gestantes vinculadas
-        com o sintoma, com o detalhamento por trimestre quando há
-        dado; sem contagem por gestante (demonstração), usa % dos
-        registros. Nunca inventa número: sem base, o campo some.
+        Retorna (numero, padrao). Gestante: % dos registros
+        dela com o sintoma. Profissional: % das gestantes
+        acompanhadas com o sintoma, com o detalhamento por trimestre
+        quando há dado; sem contagem por gestante (demonstração),
+        usa % dos registros. Nunca inventa número: sem base, o campo
+        some. A legenda antiga ("dos registros — Náuseas") foi
+        retirada: ela caía órfã numa linha só e só repetia o que a
+        explicação ao lado e a linha do padrão já dizem.
         """
         nome = topo["nome"]
         if self.perfil == "profissional":
@@ -646,7 +644,6 @@ class TelaOrientacoesPersonalizadas(_BaseTelaNova):
             total_gest = agregado.get("total_gestantes")
             if gestantes is not None and pct_gest is not None and total_gest:
                 numero = f"{pct_gest}%"
-                legenda = f"das gestantes vinculadas — {nome}"
                 padrao = (
                     f"Padrão da base: {nome} em {gestantes} de "
                     f"{total_gest} gestantes ({pct_gest}%)."
@@ -663,15 +660,20 @@ class TelaOrientacoesPersonalizadas(_BaseTelaNova):
                     )
                 if partes_tri:
                     padrao += " " + "; ".join(partes_tri) + "."
-                return numero, legenda, padrao
+                return numero, padrao
         total = agregado.get("total_registros", 0)
         pct = topo.get("percentual")
         if pct is None:
             pct = round(100 * topo["total"] / total) if total else None
         numero = f"{pct}%" if pct is not None else f"{topo['total']}"
-        legenda = f"dos registros — {nome}"
+        # "Padrão da base" na gestante fala só dela; na profissional,
+        # fala das 88. O mesmo termo com dois sentidos confunde quem
+        # vê as duas telas seguidas.
         padrao = (
-            f"Padrão da base: {nome} em {topo['total']} de {total} "
+            f"Padrão dos seus registros: {nome} em {topo['total']} de "
+            f"{total} registros"
+            if self.perfil == "gestante"
+            else f"Padrão da base: {nome} em {topo['total']} de {total} "
             f"registros"
         )
         if pct is not None:
@@ -682,7 +684,7 @@ class TelaOrientacoesPersonalizadas(_BaseTelaNova):
         elif len(semanas) == 1:
             padrao += f", na semana {semanas[0]}"
         padrao += "."
-        return numero, legenda, padrao
+        return numero, padrao
 
     def _grafico_sintomas(self, agregado):
         """Barras com a frequência dos sintomas no período.
@@ -782,23 +784,23 @@ class TelaExamesLaboratoriais(_BaseTelaNova):
 # --------------------------------------------------------- 5. Fetal
 class TelaAcompanhamentoFetal(_BaseTelaNova):
     TITULO = "Acompanhamento Fetal"
-    SUBTITULO = "Batimento, peso estimado, comprimento e percentil por semana."
+    SUBTITULO = "Batimento do coração do bebê, peso estimado e tamanho por semana."
     FONTE = ("acompanhamentos_fetais (registrado_em, bpm_fetal, "
              "peso_estimado_g, comprimento_estimado_cm, "
              "percentil_estimado, observacoes).")
-    FONTE_SIMPLES = "Acompanhamento do bebê, com batimento e peso estimado."
+    FONTE_SIMPLES = "Valores de demonstração."
 
     def montar(self):
         self.titulo()
-        card = self.card("BPM fetal e peso estimado")
+        card = self.card("Batimento e peso estimado")
         # Sem título na figura: o card já tem o mesmo título.
         fig = self.figura(None)
         ax1, ax2 = fig.subplots(1, 2)
         ax1.plot(DEMO_FETAL["semana"], DEMO_FETAL["bpm"], marker="o",
                  color=ROSA, linewidth=LARGURA_LINHA,
                  markersize=TAMANHO_MARCADOR)
-        ax1.set_xlabel("Semana gestacional"); ax1.set_ylabel("BPM fetal")
-        ax1.set_title("BPM fetal"); ax1.grid(alpha=0.3)
+        ax1.set_xlabel("Semana gestacional"); ax1.set_ylabel("Batimentos por minuto")
+        ax1.set_title("Batimentos por minuto"); ax1.grid(alpha=0.3)
         ax2.plot(DEMO_FETAL["semana"], DEMO_FETAL["peso_g"], marker="o",
                  color=ROSA_CLARO, linewidth=LARGURA_LINHA,
                  markersize=TAMANHO_MARCADOR)
@@ -811,11 +813,14 @@ class TelaAcompanhamentoFetal(_BaseTelaNova):
             eixo.set_xlim(18, 34)
         fig.tight_layout(rect=[0, 0, 1, 1])
         self.grafico(card, fig,
-                     "BPM fetal: 140, 145, 142 e 138 (semanas 20, 24, 28 e 32). "
+                     "Batimento do bebê: 140, 145, 142 e 138 por minuto "
+                     "(semanas 20, 24, 28 e 32). "
                      "Peso estimado: 300 g, 600 g, 1000 g e 1700 g.")
+        self.linha(card, "Percentil compara o bebê com outros bebês da "
+                         "mesma semana: 50 é o meio da faixa esperada.")
         for _, linha in DEMO_FETAL.iterrows():
             card = self.card(f"Semana {int(linha['semana'])}")
-            self.linha(card, f"BPM fetal: {int(linha['bpm'])}  •  Peso estimado: "
+            self.linha(card, f"Batimento: {int(linha['bpm'])} por minuto  •  Peso estimado: "
                              f"{int(linha['peso_g'])} g  •  Comprimento: "
                              f"{linha['comprimento_cm']} cm  •  Percentil: "
                              f"{int(linha['percentil'])}")
@@ -828,7 +833,7 @@ class TelaMedicoesPrenatais(_BaseTelaNova):
     SUBTITULO = "Pressão arterial e peso ao longo da gestação."
     FONTE = ("medicoes_prenatais (registrado_em, semana_gestacional, "
              "peso_kg, pressao_sistolica, pressao_diastolica).")
-    FONTE_SIMPLES = "Medidas pré-natais registradas no banco."
+    FONTE_SIMPLES = "Valores de demonstração."
 
     def montar(self):
         self.titulo()
@@ -837,10 +842,10 @@ class TelaMedicoesPrenatais(_BaseTelaNova):
         fig = self.figura(None)
         ax = fig.subplots()
         ax.plot(DEMO_MEDICOES["semana"], DEMO_MEDICOES["sistolica"],
-                marker="o", color=ROSA, label="Sistólica",
+                marker="o", color=ROSA, label="Pressão maior",
                 linewidth=LARGURA_LINHA, markersize=TAMANHO_MARCADOR)
         ax.plot(DEMO_MEDICOES["semana"], DEMO_MEDICOES["diastolica"],
-                marker="o", color=CINZA_APOIO, label="Diastólica",
+                marker="o", color=CINZA_APOIO, label="Pressão menor",
                 linewidth=LARGURA_LINHA, markersize=TAMANHO_MARCADOR)
         ax.set_xlabel("Semana gestacional"); ax.set_ylabel("mmHg")
         legenda_padrao(ax); ax.grid(alpha=0.3)
@@ -874,13 +879,12 @@ class TelaMedicoesPrenatais(_BaseTelaNova):
         fig.tight_layout(rect=[0, 0, 1, 1])
         self.grafico(card, fig,
                      "Peso: 62,0 kg (semana 20) a 67,1 kg (semana 32).")
-        card = self.card("Sinais vitais — só demonstração")
-        self.linha(card, "Frequência cardíaca, saturação e temperatura "
-                         "não ficam guardadas na tabela de medições — os "
-                         "valores abaixo são só demonstração: FC 72 bpm, "
-                         "SpO₂ 99%, temperatura 36,5 °C.", tamanho=18)
-        self.linha(card, "Para guardar esses sinais de verdade, o banco "
-                         "precisa ser ajustado.", tamanho=18)
+        card = self.card("Sinais vitais — exemplo")
+        self.linha(card, "Frequência cardíaca, saturação de oxigênio e "
+                         "temperatura ainda não ficam guardadas junto com "
+                         "as medições. Os valores abaixo são um exemplo: "
+                         "frequência cardíaca 72 por minuto, saturação "
+                         "99%, temperatura 36,5 °C.", tamanho=18)
         self.fonte()
 
 
@@ -949,11 +953,11 @@ class TelaConteudosRecursos(_BaseTelaNova):
 # -------------------------------------------- 9. Indicadores
 class TelaIndicadoresAnalises(_BaseTelaNova):
     TITULO = "Indicadores e Análises"
-    SUBTITULO = "Visão agregada: gestantes, consultas e alertas."
+    SUBTITULO = "Todas as gestantes juntas: por trimestre, por risco, consultas e alertas."
     FONTE = ("gestantes (semanas_gestacao, risco), consultas (status), "
              "alertas (prioridade) + views "
              "v_indicadores_prenatal_demo e v_indicadores_neonatais_demo.")
-    FONTE_SIMPLES = "Dados das gestantes vinculadas a você, lidos do banco."
+    FONTE_SIMPLES = "Dados das gestantes que você acompanha."
 
     def montar(self):
         self.titulo()
@@ -975,7 +979,7 @@ class TelaIndicadoresAnalises(_BaseTelaNova):
         else:
             tri = pd.cut(DEMO_GESTANTES["semanas_gestacao"],
                          bins=[0, 13, 27, 42],
-                         labels=["1º tri", "2º tri", "3º tri"])
+                         labels=["1º trimestre", "2º trimestre", "3º trimestre"])
             contagem = tri.value_counts().sort_index()
             contagem_risco = DEMO_GESTANTES["risco"].value_counts()
             fb1 = ("Por trimestre: 0 no 1º, 3 no 2º e 2 no 3º. "
@@ -1003,7 +1007,7 @@ class TelaIndicadoresAnalises(_BaseTelaNova):
             ax2.set_ylabel("Gestantes"); ax2.set_title("Por risco")
         fig.tight_layout(rect=[0, 0, 1, 1])
         self.grafico(card, fig, fb1)
-        card = self.card("Consultas por status e alertas por prioridade")
+        card = self.card("Consultas e alertas")
         fig = self.figura(None)
         ax1, ax2 = fig.subplots(1, 2)
         # Categorias fixas, inclusive com zero: os status que o banco
@@ -1067,28 +1071,11 @@ class TelaIndicadoresAnalises(_BaseTelaNova):
                                  f"{'s' if n_al != 1 else ''} "
                                  f"registrado{'s' if n_al != 1 else ''}.",
                            tamanho=18)
-            if dados.get("bebes") is not None:
-                n_bebes = dados['bebes']
-                n_neo = dados.get('alertas_neo_ativos') or 0
-                if n_neo == 0:
-                    neo_txt = "sem alertas neonatais ativos"
-                elif n_neo == 1:
-                    neo_txt = "1 alerta neonatal ativo"
-                else:
-                    neo_txt = f"{n_neo} alertas neonatais ativos"
-                self.linha(card, f"{n_bebes} bebê"
-                                 f"{'s' if n_bebes != 1 else ''} em "
-                                 f"acompanhamento pós-parto, {neo_txt}.",
-                           tamanho=18)
-            else:
-                self.linha(card, "1 bebê em acompanhamento pós-parto, "
-                                 "sem alertas neonatais ativos.",
-                           tamanho=18)
+            # Sem linha de pós-parto no Resumo: o tema é para depois
+            # (fora do foco) e a frase puxava pergunta sobre ele.
         else:
             self.linha(card, "5 gestantes em acompanhamento, "
                              "1 em alto risco.", tamanho=18)
-            self.linha(card, "1 bebê em acompanhamento pós-parto, "
-                             "sem alertas neonatais ativos.", tamanho=18)
         self.fonte()
 
     def _dados_indicadores(self):
@@ -1122,12 +1109,12 @@ class TelaIndicadoresAnalises(_BaseTelaNova):
             return None
         if not pacientes:
             return None
-        trimestre = {"1º tri": 0, "2º tri": 0, "3º tri": 0}
+        trimestre = {"1º trimestre": 0, "2º trimestre": 0, "3º trimestre": 0}
         for paciente in pacientes:
             semanas = _semanas_gestacao(paciente)
             if semanas is not None:
-                chave = ("1º tri" if semanas <= 13
-                         else "2º tri" if semanas <= 27 else "3º tri")
+                chave = ("1º trimestre" if semanas <= 13
+                         else "2º trimestre" if semanas <= 27 else "3º trimestre")
                 trimestre[chave] += 1
         risco = {"Baixo": 0, "Médio": 0, "Alto": 0}
         nomes = {(p.get("nome") or "").strip().lower() for p in pacientes}

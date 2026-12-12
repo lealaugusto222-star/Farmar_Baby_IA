@@ -972,7 +972,7 @@ class Seed:
         return _enum_valores(linha[0]) if linha else []
 
     def popular_consultas(self, usuario_id, profissional_id, gestacao_id,
-                          locais_reais):
+                          locais_reais, consulta_hoje=False):
         if "consultas" not in self.tabelas:
             self.avisar("tabela consultas não existe.")
             return
@@ -981,7 +981,8 @@ class Seed:
                 "locais_id_local", "data_consulta", "horario",
                 "situacao"} <= cols:
             self._popular_consultas_app(
-                usuario_id, profissional_id, gestacao_id, locais_reais
+                usuario_id, profissional_id, gestacao_id, locais_reais,
+                consulta_hoje=consulta_hoje,
             )
         elif {"id_gestante", "id_profissional", "id_local",
               "data_consulta", "horario", "status"} <= cols:
@@ -998,7 +999,17 @@ class Seed:
             )
 
     def _popular_consultas_app(self, usuario_id, profissional_id,
-                               gestacao_id, locais_reais):
+                               gestacao_id, locais_reais,
+                               consulta_hoje=False):
+        """3 consultas por gestante: uma passada e duas futuras.
+
+        Com `consulta_hoje`, a primeira consulta cai no dia em que o
+        seed roda (data relativa, nunca fixa), para a tela de
+        Pacientes mostrar consultas hoje. A tela só conta consultas
+        com situação "agendado" e data de hoje, por isso a consulta
+        de hoje é sempre "agendada". Sem o flag, as datas são -7,
+        +2 e +9 dias, como antes.
+        """
         situacoes = self._situacoes_consulta()
         futura = "agendado" if "agendado" in situacoes else (
             situacoes[0] if situacoes else "agendado")
@@ -1010,8 +1021,10 @@ class Seed:
                 "formato do app (locais_id_local é obrigatório)."
             )
             return
+        primeira = ((0, "09:00:00", futura) if consulta_hoje
+                    else (-7, "09:00:00", passada))
         for dias, horario, situacao in [
-            (-7, "09:00:00", passada),
+            primeira,
             (2, "10:30:00", futura),
             (9, "14:00:00", futura),
         ]:
@@ -1380,16 +1393,25 @@ class Seed:
             if novo_id:
                 self.registrar_manifesto("alertas", novo_id)
 
-    def popular_alertas_clinicos(self, usuario_id):
+    def popular_alertas_clinicos(self, usuario_id, alertas=None):
+        """Alertas clínicos (tabela alertas_clinicos) de uma gestante.
+
+        Sem `alertas`, cria os dois da Ana Paula Silva (pressão alta
+        e exame pendente). Para as demais, o volume passa 1 alerta
+        por gestante, com tipo e gravidade variados, para a tela de
+        Pacientes mostrar mais de uma paciente em alerta.
+        """
         if not self.tem("alertas_clinicos", "id_gestante", "tipo_alerta",
                         "descricao"):
             return
         cols = self.colunas["alertas_clinicos"]
-        for tipo, descricao, gravidade in [
-            ("pressao_alta", "Pressão arterial elevada em acompanhamento.",
-             "alta"),
-            ("exame_pendente", "Exame morfológico próximo.", "baixa"),
-        ]:
+        if alertas is None:
+            alertas = [
+                ("pressao_alta",
+                 "Pressão arterial elevada em acompanhamento.", "alta"),
+                ("exame_pendente", "Exame morfológico próximo.", "baixa"),
+            ]
+        for tipo, descricao, gravidade in alertas:
             existe = self.fetchone(
                 "SELECT id_alertas_clinicos FROM alertas_clinicos "
                 "WHERE id_gestante = ? AND tipo_alerta = ? LIMIT 1",
@@ -1739,8 +1761,34 @@ class Seed:
                 )
                 self.popular_tarefas(uid)
                 self.popular_consultas(
-                    uid, mariana_id, gestacao, locais_reais
+                    uid, mariana_id, gestacao, locais_reais,
+                    consulta_hoje=(indice < 12),
                 )
+                # Alertas clínicos variados: 5 gestantes do volume
+                # ganham 1 alerta cada (a Ana já tem os dela), para a
+                # tela de Pacientes mostrar 6 em alerta, com Alta,
+                # Média e Baixa. Os índices são fixos, para o seed
+                # continuar determinístico.
+                alertas_volume = {
+                    0: [("pressao_alta",
+                         "Pressão arterial elevada em acompanhamento.",
+                         "alta")],
+                    10: [("exame_pendente",
+                          "Exame de sangue pendente de resultado.",
+                          "media")],
+                    20: [("pressao_alta",
+                          "Pressão limítrofe (130/85 mmHg) — acompanhar "
+                          "evolução.", "media")],
+                    30: [("exame_pendente",
+                          "Exame morfológico próximo.", "baixa")],
+                    40: [("pressao_alta",
+                          "Pressão arterial elevada em acompanhamento.",
+                          "alta")],
+                }
+                if indice in alertas_volume:
+                    self.popular_alertas_clinicos(
+                        uid, alertas_volume[indice]
+                    )
                 self.popular_orientacoes(uid, mariana_id)
                 self.popular_exames(uid, gestacao)
                 self.popular_medicoes(uid, gestacao, g["semanas"], 4)

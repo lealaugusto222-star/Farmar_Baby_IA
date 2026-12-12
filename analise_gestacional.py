@@ -298,18 +298,36 @@ def gerar_insights_textuais(
         if len(serie_sono) >= 2:
             primeira = float(serie_sono.iloc[0])
             ultima = float(serie_sono.iloc[-1])
+            # Números junto com a tendência, para a ressalva ("abaixo
+            # de 7 horas") não soar contraditória: subiu, mas ainda
+            # está abaixo de 7.
+            fmt = lambda valor: f"{valor:.1f}".replace(".", ",")
             if ultima < primeira:
-                tendencia = "A média de sono diminuiu entre as semanas analisadas."
+                tendencia = (
+                    "A média de sono diminuiu entre as semanas "
+                    f"analisadas (de {fmt(primeira)} para {fmt(ultima)} "
+                    "horas por noite)."
+                )
             elif ultima > primeira:
-                tendencia = "A média de sono aumentou entre as semanas analisadas."
+                tendencia = (
+                    "A média de sono aumentou entre as semanas "
+                    f"analisadas (de {fmt(primeira)} para {fmt(ultima)} "
+                    "horas por noite)."
+                )
             else:
-                tendencia = "A média de sono ficou estável entre as semanas analisadas."
+                tendencia = (
+                    "A média de sono ficou estável entre as semanas "
+                    f"analisadas ({fmt(primeira)} horas por noite)."
+                )
             if mensagem_sono is None:
                 mensagem_sono = tendencia
             elif ultima > primeira:
                 # Subiu no geral mas a semana recente caiu: a ressalva
                 # precisa do "mesmo assim" para não soar contraditória.
-                mensagem_sono = f"{tendencia} Mesmo assim, {mensagem_sono[0].lower()}{mensagem_sono[1:]}"
+                mensagem_sono = (
+                    f"{tendencia} Mesmo assim, a média recente ainda "
+                    f"ficou abaixo de {limite_sono_horas:g} horas."
+                )
             else:
                 mensagem_sono = f"{tendencia} {mensagem_sono}"
             if (
@@ -321,7 +339,7 @@ def gerar_insights_textuais(
                 if len(disposicao) == 2 and disposicao.iloc[-1] < limite_baixa_disposicao:
                     mensagem_sono += (
                         " Também há um registro recente de disposição mais baixa; "
-                        "isso é apenas uma associação temporal, não indica causa."
+                        "isso não quer dizer que uma coisa causa a outra."
                     )
             insights.append(mensagem_sono + " Observe como se sente e, se necessário, converse com sua equipe.")
         elif mensagem_sono is not None:

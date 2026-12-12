@@ -37,7 +37,7 @@ class TelaDashboardProfissional:
     def __init__(self, master, usuario=None):
         self.master = master
         self.usuario = usuario
-        self.prioridade_selecionada = "Todas"
+        self.prioridade_selecionada = "Todas as prioridades"
         self.repositorio = RepositorioEngajamento()
         self.PACIENTES = []
         self.consultas = []
@@ -183,7 +183,7 @@ class TelaDashboardProfissional:
             self.locais = []
             self.resumo_coletivo = []
             self.erro_dados = (
-                "Não foi possível carregar os dados profissionais do MySQL. "
+                "Não foi possível carregar os dados profissionais. "
                 "Verifique a conexão e tente novamente."
             )
 
@@ -371,11 +371,30 @@ class TelaDashboardProfissional:
 
     @staticmethod
     def texto_semanas(paciente):
-        return (
-            "Gestação cadastrada"
-            if paciente.get("gestacao_id") is not None
-            else "Sem dados de gestação"
-        )
+        """Trimestre da gestação na lista, quando dá para calcular.
+
+        A lista mostrava só "Gestação cadastrada", sem dizer em que
+        ponto da gestação a paciente está. O trimestre sai da data
+        provável de concepção; sem ela, volta o texto de antes.
+        """
+        if paciente.get("gestacao_id") is None:
+            return "Sem dados de gestação"
+        concepcao = paciente.get("data_provavel_concepcao")
+        if concepcao:
+            try:
+                if isinstance(concepcao, str):
+                    concepcao = datetime.fromisoformat(
+                        concepcao
+                    ).date()
+                semanas = (date.today() - concepcao).days // 7
+                if semanas < 14:
+                    return "1º trimestre"
+                if semanas < 28:
+                    return "2º trimestre"
+                return "3º trimestre"
+            except (ValueError, TypeError):
+                pass
+        return "Gestação cadastrada"
 
     @staticmethod
     def texto_consulta(paciente):
@@ -445,7 +464,7 @@ class TelaDashboardProfissional:
             return
 
         texto = self.erro_dados or (
-            "Entre em uma conta profissional para consultar registros autorizados."
+            "Entre em uma conta profissional para ver as pacientes."
         )
         ctk.CTkLabel(
             self.painel_conteudo,
@@ -465,8 +484,8 @@ class TelaDashboardProfissional:
 
     def carregar_painel_coletivo(self):
         self.titulo_aba(
-            "Painel Gerencial Coletivo",
-            "Visão agregada das gestantes vinculadas à sua conta profissional.",
+            "Painel Coletivo",
+            "Todas as gestantes que você acompanha, em um só resumo.",
         )
         total_gestantes = len({
             linha["id_usuario"] for linha in self.resumo_coletivo
@@ -493,7 +512,7 @@ class TelaDashboardProfissional:
         ).pack(pady=(10, 0))
         ctk.CTkLabel(
             resumo,
-            text="Total de gestantes vinculadas",
+            text="Total de gestantes acompanhadas",
             font=("Arial", 11),
             text_color=self.COR_TEXTO,
         ).pack(pady=(0, 10))
@@ -504,7 +523,7 @@ class TelaDashboardProfissional:
                 "Entre em uma conta profissional para consultar "
                 "registros autorizados."
                 if self.id_profissional() is None
-                else "Nenhuma gestante vinculada a esta conta. Rode o "
+                else "Nenhuma gestante acompanhada por esta conta. Rode o "
                 "seed (python popular_banco_demo.py) ou cadastre "
                 "consultas para vincular pacientes."
             )
@@ -542,6 +561,34 @@ class TelaDashboardProfissional:
         canvas = FigureCanvasTkAgg(figura, master=card_grafico)
         canvas.draw()
         canvas.get_tk_widget().pack(fill="both", expand=True, padx=8, pady=8)
+        # A rosca mostra só %; as contagens ficam logo abaixo, na
+        # mesma tela, para ninguém precisar decorar os números.
+        # O resumo tem uma linha por paciente e mais uma por sintoma
+        # registrado, então conta gestantes únicas por trimestre.
+        pacientes_por_tri = {}
+        for linha in dados_trimestre:
+            try:
+                tri = int(linha.get("trimestre"))
+            except (TypeError, ValueError):
+                continue
+            if tri in (1, 2, 3):
+                pacientes_por_tri.setdefault(tri, set()).add(
+                    linha.get("id_usuario")
+                )
+        partes_tri = [
+            f"{tri}º trimestre: "
+            f"{len(pacientes_por_tri.get(tri, set()))} gestantes"
+            for tri in (1, 2, 3)
+            if pacientes_por_tri.get(tri)
+        ]
+        if partes_tri:
+            ctk.CTkLabel(
+                card_grafico,
+                text="  •  ".join(partes_tri),
+                font=("Arial", 14),
+                text_color=self.COR_TEXTO,
+                anchor="w",
+            ).pack(fill="x", padx=15, pady=(0, 12))
 
         ranking = Counter()
         for linha in self.resumo_coletivo:
@@ -564,7 +611,7 @@ class TelaDashboardProfissional:
             ):
                 ctk.CTkLabel(
                     card_ranking,
-                    text=f"{posicao}. {sintoma} — {frequencia} registro(s)",
+                    text=f"{posicao}. {sintoma} — {frequencia} menções nos diários",
                     font=("Arial", 15),
                     text_color=self.COR_TEXTO,
                     anchor="w",
@@ -572,7 +619,7 @@ class TelaDashboardProfissional:
         else:
             ctk.CTkLabel(
                 card_ranking,
-                text="Nenhum sintoma registrado no diário das pacientes vinculadas.",
+                text="Nenhum sintoma registrado no diário das pacientes.",
                 font=("Arial", 14),
                 text_color=self.COR_TEXTO,
                 anchor="w",
@@ -719,7 +766,7 @@ class TelaDashboardProfissional:
             ctk.CTkLabel(
                 self.lista_pacientes,
                 text=(
-                    "Nenhuma paciente vinculada a este profissional."
+                    "Nenhuma paciente acompanhada por este profissional."
                     if not self.PACIENTES and self.erro_dados is None
                     else "Nenhuma paciente encontrada."
                 ),
@@ -793,7 +840,7 @@ class TelaDashboardProfissional:
         if not any(item.get("id") == paciente.get("id") for item in self.PACIENTES):
             messagebox.showerror(
                 "Acesso não autorizado",
-                "Os dados desta paciente não estão vinculados à sua conta.",
+                "Os dados desta paciente não estão na sua conta.",
             )
             return
 
@@ -844,14 +891,14 @@ class TelaDashboardProfissional:
 
         registro = paciente.get("sinais_registrados_em")
         resumo = (
-            "Últimos sinais vitais registrados no MySQL:\n"
+            "Últimos sinais vitais registrados:\n"
             f'Frequência cardíaca: {paciente.get("bpm")} BPM\n'
             f'Pressão arterial: {paciente.get("pa_sis")}/'
             f'{paciente.get("pa_dia")} mmHg\n'
             f'Saturação: {paciente.get("spo2")}% • '
             f'Temperatura: {paciente.get("temp")} °C'
             if registro
-            else "Nenhum sinal vital pessoal registrado no MySQL."
+            else "Nenhum sinal vital registrado."
         )
         ctk.CTkLabel(
             detalhes,
@@ -869,24 +916,25 @@ class TelaDashboardProfissional:
             if consulta.get("paciente_id") == paciente.get("id")
             and consulta.get("observacoes")
         ]
-        ctk.CTkLabel(
-            detalhes,
-            text="Observações de consultas",
-            font=("Segoe UI", 18, "bold"),
-            text_color=self.COR_TITULO,
-            anchor="w",
-        ).pack(fill="x", padx=12, pady=(12, 4))
-        ctk.CTkLabel(
-            detalhes,
-            text="\n\n".join(observacoes)
-            if observacoes
-            else "Nenhuma observação foi registrada em consulta.",
-            font=("Segoe UI", 15),
-            text_color=self.COR_TEXTO,
-            anchor="w",
-            justify="left",
-            wraplength=max(largura - 64, 280),
-        ).pack(fill="x", padx=12, pady=(0, 14))
+        # Sem observação, a seção some: o texto "Nenhuma observação
+        # foi registrada" só ocupava espaço na apresentação.
+        if observacoes:
+            ctk.CTkLabel(
+                detalhes,
+                text="Observações de consultas",
+                font=("Segoe UI", 18, "bold"),
+                text_color=self.COR_TITULO,
+                anchor="w",
+            ).pack(fill="x", padx=12, pady=(12, 4))
+            ctk.CTkLabel(
+                detalhes,
+                text="\n\n".join(observacoes),
+                font=("Segoe UI", 15),
+                text_color=self.COR_TEXTO,
+                anchor="w",
+                justify="left",
+                wraplength=max(largura - 64, 280),
+            ).pack(fill="x", padx=12, pady=(0, 14))
 
         ctk.CTkLabel(
             detalhes,
@@ -941,6 +989,13 @@ class TelaDashboardProfissional:
                 ).pack(fill="x", pady=4)
 
         atualizar_orientacoes()
+        ctk.CTkLabel(
+            detalhes,
+            text=f"Escreva uma orientação para {paciente.get('nome', 'a paciente')}:",
+            font=("Segoe UI", 15, "bold"),
+            text_color=self.COR_TITULO,
+            anchor="w",
+        ).pack(fill="x", padx=12, pady=(12, 4))
         campo_orientacao = ctk.CTkTextbox(
             detalhes,
             height=120,
@@ -986,7 +1041,7 @@ class TelaDashboardProfissional:
                 )
                 messagebox.showerror(
                     "Falha ao enviar orientação",
-                    "Não foi possível salvar a orientação no MySQL. Tente novamente.",
+                    "Não foi possível salvar a orientação. Tente novamente.",
                     parent=janela,
                 )
                 return
@@ -1001,6 +1056,20 @@ class TelaDashboardProfissional:
             fg_color=self.COR_ATIVO,
             hover_color="#a94e70",
             command=enviar_orientacao,
+        ).pack(fill="x", padx=12, pady=(0, 8))
+        # O modal trava o resto do app (grab_set) e só tinha o X para
+        # fechar: quem apresenta precisa de um botão visível.
+        ctk.CTkButton(
+            detalhes,
+            text="Fechar",
+            height=48,
+            font=("Segoe UI", 16, "bold"),
+            fg_color=self.COR_CARD,
+            hover_color="#f3e2e8",
+            text_color=self.COR_TITULO,
+            border_color=self.COR_BORDA,
+            border_width=1,
+            command=janela.destroy,
         ).pack(fill="x", padx=12, pady=(0, 14))
         return janela
 
@@ -1008,11 +1077,11 @@ class TelaDashboardProfissional:
     def carregar_alertas(self):
         self.titulo_aba(
             "Alertas",
-            "Alertas registrados no MySQL para pacientes vinculadas a esta conta.",
+            "Alertas das gestantes que você acompanha.",
         )
         self.mostrar_aviso_demo()
 
-        opcoes_prioridade = ["Todas", "Alta", "Média", "Baixa"]
+        opcoes_prioridade = ["Todas as prioridades", "Alta", "Média", "Baixa"]
         self.filtro_prioridade = ctk.StringVar(
             value=self.prioridade_selecionada
         )
@@ -1036,7 +1105,7 @@ class TelaDashboardProfissional:
         alertas = [
             alerta for alerta in self.alertas
             if (
-                self.filtro_prioridade.get() == "Todas"
+                self.filtro_prioridade.get() == "Todas as prioridades"
                 or nomes_prioridade.get(
                     str(alerta.get("gravidade", "")).strip().lower(),
                     "Não classificada",
@@ -1095,10 +1164,7 @@ class TelaDashboardProfissional:
 
             ctk.CTkLabel(
                 card,
-                text=(
-                    f'{alerta.get("tipo_alerta", "Alerta")}: '
-                    f'{alerta.get("descricao", "Sem descrição")}'
-                ),
+                text=alerta.get("descricao", "Sem descrição"),
                 font=("Segoe UI", 12),
                 text_color=self.COR_TEXTO,
                 anchor="w",
@@ -1157,7 +1223,7 @@ class TelaDashboardProfissional:
             )
             messagebox.showerror(
                 "Falha ao resolver alerta",
-                "Não foi possível atualizar o alerta no MySQL. Tente novamente.",
+                "Não foi possível atualizar o alerta. Tente novamente.",
             )
             return
         self.carregar_dados_mysql()

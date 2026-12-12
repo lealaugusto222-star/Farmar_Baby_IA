@@ -304,7 +304,7 @@ class TelaDashboard:
                 getattr(erro, "sqlstate", None),
             )
             self.erro_dados = (
-                "Não foi possível carregar os dados do MySQL. "
+                "Não foi possível carregar os dados. "
                 "Verifique a conexão e tente novamente."
             )
             self.gestacao = None
@@ -455,10 +455,10 @@ class TelaDashboard:
             aviso,
             text=self.erro_dados
             or (
-                "Os registros serão salvos no MySQL. "
-                "Use “Registrar medição” para adicionar sinais vitais reais."
+                "Os registros ficam salvos no sistema. "
+                "Use “Registrar medição” para adicionar sinais vitais."
                 if self.id_usuario() is not None
-                else "Entre em uma conta para consultar e registrar dados no MySQL."
+                else "Entre em uma conta para consultar e registrar dados."
             ),
             font=("Segoe UI", 11),
             text_color=self.CORES["texto_sutil"],
@@ -470,7 +470,7 @@ class TelaDashboard:
     def carregar_inicio(self):
         self.criar_cabecalho_pagina(
             self.saudacao(),
-            "Um espaço para acompanhar sua jornada com mais tranquilidade.",
+            "Seus sinais vitais, sua próxima consulta e as datas da gestação, em um só lugar.",
         )
 
         self.criar_resumo_sinais_vitais(
@@ -493,7 +493,7 @@ class TelaDashboard:
         ).pack(side="left", anchor="center")
         ctk.CTkButton(
             acao,
-            text="Reprocessar dados",
+            text="Atualizar dados",
             width=170,
             height=44,
             corner_radius=10,
@@ -536,11 +536,18 @@ class TelaDashboard:
             if self.gestacao
             else None
         )
+        ctk.CTkLabel(
+            card_progresso,
+            text="Data provável do parto:",
+            font=("Segoe UI", 12, "bold"),
+            text_color=self.CORES["texto_sutil"],
+            anchor="w",
+        ).pack(fill="x", padx=20, pady=(10, 0))
         topo_progresso = ctk.CTkFrame(
             card_progresso,
             fg_color="transparent",
         )
-        topo_progresso.pack(fill="x", padx=20, pady=(10, 0))
+        topo_progresso.pack(fill="x", padx=20, pady=(0, 0))
         ctk.CTkLabel(
             topo_progresso,
             text=(
@@ -570,7 +577,7 @@ class TelaDashboard:
             f"Data provável de concepção: {self.formatar_data(data_concepcao)}"
             if data_concepcao
             else (
-                "Data provável do parto cadastrada no MySQL."
+                "Data provável do parto cadastrada."
                 if data_parto
                 else "As datas da gestação aparecerão quando estiverem cadastradas."
             )
@@ -622,9 +629,9 @@ class TelaDashboard:
                     if proxima_consulta
                     else "Não informada"
                 ),
-                "Consulta vinculada ao seu cadastro"
+                "Consulta registrada para você"
                 if proxima_consulta
-                else "Nenhuma consulta agendada no MySQL",
+                else "Nenhuma consulta agendada",
             ),
             (
                 "🩺 Última pressão",
@@ -634,7 +641,7 @@ class TelaDashboard:
                     if registro_atual
                     else "—"
                 ),
-                "Registro manual no MySQL"
+                "Registro manual"
                 if registro_atual
                 else "Sem sinais vitais registrados",
             ),
@@ -783,8 +790,8 @@ class TelaDashboard:
             janela,
             text=(
                 "Os campos já trazem seus últimos valores registrados — "
-                "ajuste só o que mudou. O registro será salvo no "
-                "MySQL com origem identificada como entrada manual."
+                "ajuste só o que mudou. O registro será salvo como "
+                "entrada manual."
             ),
             font=("Segoe UI", 10),
             text_color=self.CORES["texto_sutil"],
@@ -900,7 +907,7 @@ class TelaDashboard:
                 )
                 messagebox.showerror(
                     "Falha ao salvar",
-                    "Não foi possível salvar os sinais vitais no MySQL. "
+                    "Não foi possível salvar os sinais vitais. "
                     "Tente novamente.",
                     parent=janela,
                 )
@@ -1496,7 +1503,7 @@ class TelaDashboard:
             (
                 "💓 Frequência cardíaca",
                 f'{registro["bpm"]} BPM' if registro else "—",
-                "Valor registrado manualmente" if registro else "Sem registro real",
+                "Último registro" if registro else "Sem registro ainda",
             ),
             (
                 "🩺 Pressão arterial",
@@ -1506,21 +1513,21 @@ class TelaDashboard:
                     if registro
                     else "—"
                 ),
-                "Valor registrado manualmente" if registro else "Sem registro real",
+                "Último registro" if registro else "Sem registro ainda",
             ),
             (
                 "🫁 Saturação de oxigênio",
                 f'{registro["spo2"]}%'
                 if registro
                 else "—",
-                "Valor registrado manualmente" if registro else "Sem registro real",
+                "Último registro" if registro else "Sem registro ainda",
             ),
             (
                 "🌡️ Temperatura",
                 f'{str(registro["temperatura"]).replace(".", ",")} °C'
                 if registro
                 else "—",
-                "Valor registrado manualmente" if registro else "Sem registro real",
+                "Último registro" if registro else "Sem registro ainda",
             ),
         )
         for indice, (titulo, valor, estado) in enumerate(vitais):
@@ -1555,7 +1562,7 @@ class TelaDashboard:
         ).pack(fill="x", padx=17, pady=(13, 0))
         ctk.CTkLabel(
             card_grafico,
-            text="Pressões sistólica e diastólica dos últimos registros reais.",
+            text="Pressão arterial dos últimos registros.",
             font=("Segoe UI", 13),
             text_color=self.CORES["texto_sutil"],
             anchor="w",
@@ -1814,7 +1821,7 @@ class TelaDashboard:
             )
             messagebox.showerror(
                 "Falha ao salvar",
-                "Não foi possível salvar o diário no MySQL. Tente novamente.",
+                "Não foi possível salvar o diário. Tente novamente.",
                 parent=self.master,
             )
             return
@@ -1885,7 +1892,7 @@ class TelaDashboard:
         card_insights.pack(fill="x", padx=5, pady=5)
         ctk.CTkLabel(
             card_insights,
-            text="Insights",
+            text="O que os seus registros mostram",
             font=("Segoe UI", 18, "bold"),
             text_color=self.CORES["texto"],
             anchor="w",
@@ -2213,8 +2220,8 @@ class TelaDashboard:
             pontos_diastolica.append((x, y_diastolica))
 
         for cor, pontos, legenda, posicao in (
-            (self.CORES["rosa"], pontos_sistolica, "Sistólica", 100),
-            ("#8A99A8", pontos_diastolica, "Diastólica", 205),
+            (self.CORES["rosa"], pontos_sistolica, "Pressão maior", 100),
+            ("#8A99A8", pontos_diastolica, "Pressão menor", 250),
         ):
             canvas.create_line(
                 posicao,
