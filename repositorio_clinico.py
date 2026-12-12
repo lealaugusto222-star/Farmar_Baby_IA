@@ -1316,6 +1316,7 @@ class RepositorioClinico(BaseModel):
                     "O profissional informado não está disponível."
                 )
             alerta = self._fetchone_na_transacao(
+                connection,
                 """
                 SELECT a.id_gestante
                 FROM alertas_clinicos a

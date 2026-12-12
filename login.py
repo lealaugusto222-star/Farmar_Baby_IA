@@ -261,14 +261,28 @@ class TelaLogin:
             )
             return
 
-        # Modo demonstração: tenta autenticar no banco; se não existir ou o banco
-        # estiver indisponível, permite entrar com qualquer e-mail válido.
+        # Com senha digitada, o banco precisa achar a conta naquele
+        # perfil: entrar com o e-mail da profissional na aba Gestante
+        # (ou vice-versa) caía silenciosamente no usuário demo (id 1),
+        # sem avisar. Sem senha, continua valendo a demonstração.
         usuario = None
         try:
             if senha_digitada:
                 usuario = banco.validar_login(email, senha_digitada, tipo_perfil)
         except banco.ErroBanco:
-            usuario = None
+            messagebox.showerror(
+                "Falha no acesso",
+                "Não foi possível acessar os dados. Tente novamente.",
+            )
+            return
+
+        if usuario is None and senha_digitada:
+            messagebox.showerror(
+                "Falha no acesso",
+                "E-mail ou senha incorretos para este perfil. Confira os "
+                "dados ou troque para a aba do perfil certo.",
+            )
+            return
 
         if usuario is None:
             nome_demo = email.split("@")[0].replace(".", " ").title() or "Usuário Demo"

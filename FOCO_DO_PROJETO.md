@@ -120,6 +120,18 @@ Personalizadas** (gestante e profissional), no cartão
    quando ele está disponível — e diz na tela quando está usando
    demonstração.
 
+**Linguagem do cartão por perfil**: a tela da **gestante** continua
+com "Recomendações baseadas nos seus dados" e termina com "Converse
+com seu profissional de saúde." A tela do **profissional** fala com
+o profissional: o cartão é "Recomendações baseadas nos dados das
+suas pacientes", a explicação traz os números da base ("Em 64 de 88
+gestantes vinculadas apareceu náuseas...") e a frase final é
+"Avalie orientar as gestantes com esse sintoma nas próximas
+consultas." — e a tela traz o selo "Visão do profissional — dados
+das suas pacientes vinculadas", para ninguém confundir com a tela
+da gestante na apresentação. Nos dois perfis continua o aviso de
+que é sugestão geral, não diagnóstico nem prescrição de remédio.
+
 ## Distribuição dos sintomas no seed (11/12)
 
 Antes, cada sintoma aparecia 4 vezes nos 14 registros do diário — um
@@ -146,6 +158,34 @@ para os pais demo), nada real é apagado. Sem rodar de novo, o app continua most
 os dados antigos (empate) nas telas que leem o banco — Minha
 Evolução, Orientações e Diário — e os dados de demonstração nas
 telas novas.
+
+### Padrão da base: as 88 gestantes (volume do profissional)
+
+As 5 gestantes nomeadas usam os 14 pares acima (todas têm todos os
+sintomas). As 83 do volume usavam os 8 primeiros pares — e Náuseas
+estava em todos os registros, então **todos os sintomas apareciam em
+100% das 88 gestantes** e o gráfico "Sintomas no período" do
+profissional não diferenciava nada (Náuseas 2127 • 100%, Dor nas
+costas 837 • 100%...). Agora cada gestante do volume tem só alguns
+sintomas (ver `_pares_diario_volume` no seed): Náuseas em ~70%
+delas, Dor nas costas ~40%, Cansaço ~30%, Inchaço ~40%, Ansiedade
+~25%, Insônia ~15%, Azia ~12%. O padrão da base fica:
+
+| Sintoma | Gestantes com o sintoma | % das 88 | Menções no diário |
+|---|---|---|---|
+| Náuseas | 64 | 73% | 480 |
+| Cansaço | 55 | 62% | 304 |
+| Dor nas costas | 50 | 57% | 328 |
+| Inchaço | 39 | 44% | 203 |
+| Ansiedade | 25 | 28% | 101 |
+| Insônia | 14 | 16% | 29 |
+| Azia | 12 | 14% | 23 |
+
+Náuseas continua claramente no topo (73%, 480 menções) e varia por
+trimestre: 65% no 1º (11 de 17), 71% no 2º (29 de 41) e 80% no 3º
+(24 de 30), na data do seed. **É preciso limpar e rodar o seed de
+novo (`--limpar --force` + `popular_banco_demo.py`) para ver esses
+números** — o banco atual ainda tem o padrão antigo de 100%.
 
 ### Padrão visual único dos gráficos (11/12)
 

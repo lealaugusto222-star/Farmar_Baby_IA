@@ -56,6 +56,7 @@ from analise_gestacional import (
     ROSA,
     ROSA_CLARO,
     TAMANHO_MARCADOR,
+    _ticks_inteiros,
     criar_figura_padrao,
     legenda_padrao,
     padronizar_eixo,
@@ -193,8 +194,8 @@ class _BaseTelaNova:
     FONTE = ""
     # Frase curta e simples sobre a fonte, sem nome de tabela/coluna.
     # Quando definida, ela substitui a linha técnica "Fonte no banco:
-    # <tabela> (<colunas>)". Só as telas pedidas para a apresentação
-    # usam; as demais mantêm a linha técnica.
+    # <tabela> (<colunas>)". Todas as telas novas usam a frase simples;
+    # FONTE fica só como registro interno, sem aparecer na tela.
     FONTE_SIMPLES = ""
 
     def __init__(self, painel, usuario=None, perfil="gestante"):
@@ -294,7 +295,7 @@ class _BaseTelaNova:
         O ajuste é reagendado no <Configure> do card, então vale
         também quando a janela é redimensionada.
         """
-        estado = {"agendado": False}
+        estado = {"agendado": False, "largura_layout": -1}
 
         def ajustar():
             estado["agendado"] = False
@@ -310,6 +311,24 @@ class _BaseTelaNova:
                     altura_pol = figura.get_size_inches()[1]
                     figura.set_size_inches(disponivel / figura.dpi,
                                            altura_pol)
+                # O canvas do TkAgg também redimensiona a figura sozinho
+                # quando o widget muda de tamanho, sem refazer o layout
+                # — e aí os rótulos longos (ex.: "Dor nas costas") passam
+                # da borda em janela de 1024 px. Por isso o layout é
+                # refeito sempre que a largura da figura mudou desde o
+                # último layout, e não só quando este ajuste encolhe.
+                largura_atual = figura.get_size_inches()[0] * figura.dpi
+                if abs(largura_atual - estado["largura_layout"]) > 5:
+                    try:
+                        if figura._suptitle is not None:
+                            figura.tight_layout(rect=[0, 0, 1, 0.93])
+                        else:
+                            figura.tight_layout()
+                    except Exception:
+                        pass
+                    estado["largura_layout"] = largura_atual
+                    canvas.draw_idle()
+                elif largura_px - disponivel > 5:
                     canvas.draw_idle()
             except Exception:
                 pass
@@ -363,10 +382,11 @@ class TelaDiarioGestacional(_BaseTelaNova):
              "alerta_critico_acionado) + sintomas (nome, categoria) + "
              "registro_sintomas (id_diario, id_sintoma). "
              "Versão da migration diario_e_engajamento.py.")
+    FONTE_SIMPLES = "Registros do diário da gestante, com sintomas e sono por semana."
 
     def montar(self):
         self.titulo()
-        catalogo = self.card("Catálogo de sintomas — sintomas")
+        catalogo = self.card("Catálogo de sintomas")
         self.linha(catalogo, " • ".join(SINTOMAS_CATALOGO))
         registros = [
             ("12/11/2026", "24ª semana", "7,5 h de sono", "Bem",
@@ -390,6 +410,7 @@ class TelaTarefasChecklist(_BaseTelaNova):
     TITULO = "Tarefas e Checklist"
     SUBTITULO = "Tarefas da gestante, com prazo e conclusão."
     FONTE = "tarefas_gestante (descricao, prazo, concluida)."
+    FONTE_SIMPLES = "Tarefas e checklist da gestante."
 
     def montar(self):
         self.titulo()
@@ -405,7 +426,7 @@ class TelaTarefasChecklist(_BaseTelaNova):
             marca = "✓ Concluída" if concluida else "○ Pendente"
             self.linha(card, f"{marca}  •  {descricao}  •  Prazo: {prazo}")
         self.linha(card, "Marcar uma tarefa como concluída atualiza "
-                         "tarefas_gestante.concluida no banco.")
+                         "o seu checklist.")
         self.fonte()
 
 
@@ -451,9 +472,21 @@ class TelaOrientacoesPersonalizadas(_BaseTelaNova):
     SUBTITULO = "Orientações do profissional, por trimestre e risco."
     FONTE = ("orientacoes_profissionais (texto, criado_em) + view "
              "v_orientacoes_personalizadas_demo (trimestre/risco).")
+    FONTE_SIMPLES = "Orientações enviadas pelo profissional."
 
     def montar(self):
         self.titulo()
+        if self.perfil == "profissional":
+            # Selo curto para ninguém confundir com a tela da gestante
+            # na apresentação: quem olha é o profissional, e os dados
+            # são das pacientes vinculadas a ele.
+            ctk.CTkLabel(
+                self.painel,
+                text="Visão do profissional — dados das suas pacientes vinculadas",
+                font=("Segoe UI", 15, "bold"),
+                text_color="#C65378",
+                anchor="w",
+            ).pack(fill="x", padx=28, pady=(8, 0))
         self._cartao_recomendacao()
         for publico, texto, criado in self._orientacoes():
             card = self.card(publico)
@@ -508,7 +541,17 @@ class TelaOrientacoesPersonalizadas(_BaseTelaNova):
         suficientes, diz isso em vez de inventar. Ver recomendacoes.py.
         """
         agregado, fonte = buscar_recomendacao(self.usuario, self.perfil)
-        card = self.card("Recomendações baseadas nos seus dados")
+        # No perfil profissional o cartão fala com o profissional, não
+        # com a gestante: "nos dados das suas pacientes" e a orientação
+        # final é para ele avaliar nas consultas. A tela da gestante
+        # continua com "nos seus dados" e "Converse com seu
+        # profissional de saúde.".
+        titulo_cartao = (
+            "Recomendações baseadas nos dados das suas pacientes"
+            if self.perfil == "profissional"
+            else "Recomendações baseadas nos seus dados"
+        )
+        card = self.card(titulo_cartao)
         if fonte == "banco":
             origem = (
                 "os registros das gestantes vinculadas a você"
@@ -546,7 +589,14 @@ class TelaOrientacoesPersonalizadas(_BaseTelaNova):
             justify="left",
         ).grid(row=1, column=0, columnspan=2, sticky="ew", pady=(2, 0))
         self.linha(card, padrao, negrito=True)
-        self.linha(card, "Converse com seu profissional de saúde.")
+        if self.perfil == "profissional":
+            self.linha(
+                card,
+                "Avalie orientar as gestantes com esse sintoma nas "
+                "próximas consultas.",
+            )
+        else:
+            self.linha(card, "Converse com seu profissional de saúde.")
         self.linha(
             card,
             "Sugestão geral a partir dos registros, não é diagnóstico "
@@ -679,7 +729,7 @@ class TelaOrientacoesPersonalizadas(_BaseTelaNova):
         if FigureCanvasTkAgg is None:
             self.linha(card, fallback)
             return
-        fig = self.figura("Sintomas no período — frequência")
+        fig = self.figura(None)
         ax = fig.subplots()
         nomes = [e["nome"] for e in entradas][::-1]
         valores = [e["total"] for e in entradas][::-1]
@@ -688,9 +738,13 @@ class TelaOrientacoesPersonalizadas(_BaseTelaNova):
         for i, (valor, rotulo) in enumerate(zip(valores, rotulos_inv)):
             ax.text(valor + 0.15, i, rotulo, va="center", fontsize=14)
         ax.set_xlabel(eixo_x)
-        ax.set_xlim(0, max(valores) * 1.35 if valores else 1)
+        # Folga maior (1.6) para o rótulo "2127 • 100%" caber, e ticks
+        # inteiros dentro do limite: o 3000 do eixo x cortava à direita.
+        limite_x = max(valores) * 1.6 if valores else 1
+        ax.set_xlim(0, limite_x)
+        ax.set_xticks(_ticks_inteiros(limite_x))
         ax.grid(axis="x", alpha=0.3)
-        fig.tight_layout(rect=[0, 0, 1, 0.93])
+        fig.tight_layout(rect=[0, 0, 1, 1])
         self.grafico(card, fig, fallback)
 
 
@@ -701,6 +755,7 @@ class TelaExamesLaboratoriais(_BaseTelaNova):
     FONTE = ("exames_laboratoriais (tipo_exame, solicitado_em, "
              "coletado_em, resultado_textual, resultado_numerico, "
              "unidade, referencia, status).")
+    FONTE_SIMPLES = "Exames laboratoriais da gestante."
 
     def montar(self):
         self.titulo()
@@ -731,11 +786,13 @@ class TelaAcompanhamentoFetal(_BaseTelaNova):
     FONTE = ("acompanhamentos_fetais (registrado_em, bpm_fetal, "
              "peso_estimado_g, comprimento_estimado_cm, "
              "percentil_estimado, observacoes).")
+    FONTE_SIMPLES = "Acompanhamento do bebê, com batimento e peso estimado."
 
     def montar(self):
         self.titulo()
         card = self.card("BPM fetal e peso estimado")
-        fig = self.figura("BPM fetal e peso estimado")
+        # Sem título na figura: o card já tem o mesmo título.
+        fig = self.figura(None)
         ax1, ax2 = fig.subplots(1, 2)
         ax1.plot(DEMO_FETAL["semana"], DEMO_FETAL["bpm"], marker="o",
                  color=ROSA, linewidth=LARGURA_LINHA,
@@ -747,7 +804,12 @@ class TelaAcompanhamentoFetal(_BaseTelaNova):
                  markersize=TAMANHO_MARCADOR)
         ax2.set_xlabel("Semana gestacional"); ax2.set_ylabel("Peso estimado (g)")
         ax2.set_title("Peso estimado fetal"); ax2.grid(alpha=0.3)
-        fig.tight_layout(rect=[0, 0, 1, 0.93])
+        # Semanas inteiras dentro dos dados: os ticks automáticos
+        # (22.5, 27.5 e 35.0) cortavam na borda.
+        for eixo in (ax1, ax2):
+            eixo.set_xticks([20, 24, 28, 32])
+            eixo.set_xlim(18, 34)
+        fig.tight_layout(rect=[0, 0, 1, 1])
         self.grafico(card, fig,
                      "BPM fetal: 140, 145, 142 e 138 (semanas 20, 24, 28 e 32). "
                      "Peso estimado: 300 g, 600 g, 1000 g e 1700 g.")
@@ -771,7 +833,8 @@ class TelaMedicoesPrenatais(_BaseTelaNova):
     def montar(self):
         self.titulo()
         card = self.card("Pressão arterial")
-        fig = self.figura("Pressão arterial")
+        # Sem título na figura: o card já tem o mesmo título.
+        fig = self.figura(None)
         ax = fig.subplots()
         ax.plot(DEMO_MEDICOES["semana"], DEMO_MEDICOES["sistolica"],
                 marker="o", color=ROSA, label="Sistólica",
@@ -781,21 +844,34 @@ class TelaMedicoesPrenatais(_BaseTelaNova):
                 linewidth=LARGURA_LINHA, markersize=TAMANHO_MARCADOR)
         ax.set_xlabel("Semana gestacional"); ax.set_ylabel("mmHg")
         legenda_padrao(ax); ax.grid(alpha=0.3)
-        fig.tight_layout(rect=[0, 0, 1, 0.93])
+        # Semanas inteiras dentro dos dados: os ticks automáticos 18 e
+        # 34 cortavam nas bordas. Limites "redondos" no y com folga:
+        # o tick 130 ficava acima do topo do eixo e cortava.
+        ax.set_xticks([20, 22, 24, 26, 28, 30, 32])
+        ax.set_xlim(18, 34)
+        ax.set_ylim(60, 135)
+        ax.set_yticks(list(range(60, 131, 10)))
+        fig.tight_layout(rect=[0, 0, 1, 1])
         self.grafico(card, fig,
                      "Pressão sistólica: 110 a 122 mmHg; diastólica: 70 a "
                      "80 mmHg (semanas 20 a 32).")
         card = self.card("Evolução do peso")
         # Figura mais alta que o padrão: o gráfico ficava achatado e
         # com muito espaço vazio na tela.
-        fig = self.figura("Evolução do peso", altura=5.2)
+        fig = self.figura(None, altura=5.2)
         ax = fig.subplots()
         ax.plot(DEMO_MEDICOES["semana"], DEMO_MEDICOES["peso_kg"],
                 marker="o", color=ROSA, linewidth=LARGURA_LINHA,
                 markersize=TAMANHO_MARCADOR)
         ax.set_xlabel("Semana gestacional"); ax.set_ylabel("Peso (kg)")
         ax.grid(alpha=0.3)
-        fig.tight_layout(rect=[0, 0, 1, 0.93])
+        ax.set_xticks([20, 22, 24, 26, 28, 30, 32])
+        ax.set_xlim(18, 34)
+        # Limites "redondos" no y com folga: o tick 68 ficava acima
+        # do topo do eixo e cortava.
+        ax.set_ylim(60, 72)
+        ax.set_yticks(list(range(60, 71, 2)))
+        fig.tight_layout(rect=[0, 0, 1, 1])
         self.grafico(card, fig,
                      "Peso: 62,0 kg (semana 20) a 67,1 kg (semana 32).")
         card = self.card("Sinais vitais — só demonstração")
@@ -815,20 +891,21 @@ class TelaPosPartoBebes(_BaseTelaNova):
     FONTE = ("pacientes_pos_parto_demo, bebes_demo (data_nascimento, "
              "sexo, peso_nascimento_kg, semanas_gestacao_nascimento, "
              "alimentacao_declarada), alertas_neonatais_demo.")
+    FONTE_SIMPLES = "Mães no pós-parto e bebês em acompanhamento."
 
     def montar(self):
         self.titulo()
         card = self.card("Mãe no pós-parto — demonstração")
         self.linha(card, "Ana Paula Silva — parto em 20/10/2026 — "
                          "acompanhamento de risco baixo.")
-        card = self.card("Bebê — bebes_demo")
+        card = self.card("Bebê")
         self.linha(card, "Nascimento: 20/10/2026  •  Sexo: feminino")
         self.linha(card, "Peso ao nascer: 3,2 kg  •  Semanas de gestação "
                          "ao nascer: 39")
         self.linha(card, "Alimentação declarada: aleitamento materno "
                          "exclusivo")
         self.linha(card, "Idade: calculada a partir de data_nascimento.")
-        card = self.card("Alertas neonatais — alertas_neonatais_demo")
+        card = self.card("Alertas neonatais")
         self.linha(card, "Nenhum alerta neonatal ativo para este bebê "
                          "(demonstração).")
         self.linha(card, "Exemplo de alerta registrado: icterícia leve — "
@@ -843,6 +920,7 @@ class TelaConteudosRecursos(_BaseTelaNova):
     FONTE = ("conteudos_educativos (titulo, resumo, trimestre_alvo, "
              "fonte) + conteudos_educativos_demo + "
              "recursos_organizacoes_demo.")
+    FONTE_SIMPLES = "Conteúdos educativos e recursos de apoio."
 
     def montar(self):
         self.titulo()
@@ -858,7 +936,7 @@ class TelaConteudosRecursos(_BaseTelaNova):
         for trimestre, titulo, resumo in conteudos:
             card = self.card(f"{titulo} — {trimestre}")
             self.linha(card, resumo)
-        card = self.card("Recursos e organizações — recursos_organizacoes_demo")
+        card = self.card("Recursos e organizações")
         self.linha(card, "UBS Central — atendimento pré-natal — "
                          "(00) 0000-0000 (demonstração).")
         self.linha(card, "Centro de Apoio à Gestante — orientações e "
@@ -881,7 +959,8 @@ class TelaIndicadoresAnalises(_BaseTelaNova):
         self.titulo()
         dados = self._dados_indicadores()
         card = self.card("Gestantes por trimestre e por risco")
-        fig = self.figura("Gestantes por trimestre e por risco")
+        # Sem título na figura: o card já tem o mesmo título.
+        fig = self.figura(None)
         ax1, ax2 = fig.subplots(1, 2)
         if dados is not None:
             contagem = pd.Series(dados["trimestre"])
@@ -903,6 +982,10 @@ class TelaIndicadoresAnalises(_BaseTelaNova):
                    "Por risco: Baixo 3, Médio 1, Alto 1.")
         ax1.bar(contagem.index.astype(str), contagem.values, color=ROSA)
         self.rotulos_barras(ax1, contagem.values)
+        self._folga_topo(ax1, contagem.values)
+        # Contagens inteiras com eixo y inteiro: o padrão mostrava
+        # 0.5, 1.5 quando as contagens eram pequenas.
+        ax1.set_yticks(_ticks_inteiros(ax1.get_ylim()[1]))
         ax1.set_ylabel("Gestantes"); ax1.set_title("Por trimestre")
         if dados is not None and sum(dados["risco"].values()) == 0:
             # Sem risco no banco: diz isso no gráfico em vez de
@@ -915,11 +998,13 @@ class TelaIndicadoresAnalises(_BaseTelaNova):
             ax2.bar(contagem_risco.index, contagem_risco.values,
                     color=ROSA_CLARO)
             self.rotulos_barras(ax2, contagem_risco.values)
+            self._folga_topo(ax2, contagem_risco.values)
+            ax2.set_yticks(_ticks_inteiros(ax2.get_ylim()[1]))
             ax2.set_ylabel("Gestantes"); ax2.set_title("Por risco")
-        fig.tight_layout(rect=[0, 0, 1, 0.93])
+        fig.tight_layout(rect=[0, 0, 1, 1])
         self.grafico(card, fig, fb1)
         card = self.card("Consultas por status e alertas por prioridade")
-        fig = self.figura("Consultas por status e alertas por prioridade")
+        fig = self.figura(None)
         ax1, ax2 = fig.subplots(1, 2)
         # Categorias fixas, inclusive com zero: os status que o banco
         # usa (agendado/concluido/cancelado, ver _dados_indicadores) e
@@ -938,6 +1023,7 @@ class TelaIndicadoresAnalises(_BaseTelaNova):
         ax1.bar(contagem.index, contagem.values, color=ROSA, width=0.55)
         self.rotulos_barras(ax1, contagem.values)
         self._folga_topo(ax1, contagem.values)
+        ax1.set_yticks(_ticks_inteiros(ax1.get_ylim()[1]))
         ax1.set_ylabel("Consultas"); ax1.set_title("Consultas por status")
         categorias_alertas = ["Alta", "Média", "Baixa"]
         if dados is not None and dados.get("alertas"):
@@ -953,8 +1039,9 @@ class TelaIndicadoresAnalises(_BaseTelaNova):
                 width=0.55)
         self.rotulos_barras(ax2, contagem.values)
         self._folga_topo(ax2, contagem.values)
+        ax2.set_yticks(_ticks_inteiros(ax2.get_ylim()[1]))
         ax2.set_ylabel("Alertas"); ax2.set_title("Alertas por prioridade")
-        fig.tight_layout(rect=[0, 0, 1, 0.93])
+        fig.tight_layout(rect=[0, 0, 1, 1])
         self.grafico(card, fig, fb_cons + " " + fb_alert)
         card = self.card("Resumo")
         if dados is not None:
@@ -1105,6 +1192,7 @@ class TelaLocaisProfissionais(_BaseTelaNova):
     FONTE = ("locais_atendimento (nome, tipo, endereco, telefone) + "
              "profissionais (nome, especialidade, "
              "registro_profissional).")
+    FONTE_SIMPLES = "Locais de atendimento e profissionais."
 
     def montar(self):
         self.titulo()

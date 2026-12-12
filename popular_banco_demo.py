@@ -264,10 +264,63 @@ GESTANTES_NOVAS = _gestantes_novas()
 # Insônia 1, Azia 1 (28 menções). É só a distribuição das ocorrências,
 # nenhum valor clínico foi inventado. O mesmo padrão é espelhado nos
 # dados fixos de demonstração de recomendacoes.py (_registros_demo).
+# Vale para as 5 gestantes nomeadas (Ana + 4), que usam os 14 pares.
 PARES_SINTOMAS_DIARIO = [
     (0, 2), (0, 1), (0, 5), (0, 2), (0, 1), (0, 6), (0, 2),
     (0, 5), (0, 1), (2, 5), (1, 6), (2, 3), (1, 4), (2, 5),
 ]
+
+
+def _pares_diario_volume(indice, quantidade=8):
+    """Pares de sintomas do diário das 83 gestantes do volume.
+
+    Os 8 primeiros pares de PARES_SINTOMAS_DIARIO incluem Náuseas em
+    TODOS os registros, então todas as 88 gestantes tinham Náuseas —
+    e, pior, todos os 5 sintomas do volume apareciam em 100% das
+    gestantes, sem contraste nenhum para a profissional. Aqui cada
+    gestante tem só alguns sintomas (determinístico, pelo índice):
+    Náuseas em ~70% delas, Dor nas costas ~40%, Cansaço ~30%,
+    Inchaço ~40%, Ansiedade ~25%, Insônia ~15%, Azia ~12%. Dentro
+    dos registros, o 1º sintoma do pool (Náuseas, quando presente)
+    aparece em mais da metade, para continuar claramente no topo.
+    Com as 5 nomeadas (que têm todos os sintomas), o padrão da base
+    fica: Náuseas 64 de 88 (73%), Cansaço 55 (62%), Dor nas costas
+    50 (57%), Inchaço 39 (44%), Ansiedade 25 (28%), Insônia 14
+    (16%), Azia 12 (14%) — e varia por trimestre (Náuseas em 65%
+    no 1º, 71% no 2º e 80% no 3º, na data do seed).
+    """
+    sintomas = []
+    if indice % 10 < 7:
+        sintomas.append(0)  # Náuseas
+    if (indice + 3) % 10 < 4:
+        sintomas.append(2)  # Dor nas costas
+    if indice % 7 < 2:
+        sintomas.append(1)  # Cansaço
+    if indice % 5 < 2:
+        sintomas.append(5)  # Inchaço
+    if indice % 4 < 1:
+        sintomas.append(6)  # Ansiedade
+    if indice % 7 < 1:
+        sintomas.append(3)  # Insônia
+    if indice % 8 < 1:
+        sintomas.append(4)  # Azia
+    ordem = [0, 2, 1, 5, 6, 3, 4]
+    pool = [s for s in ordem if s in sintomas]
+    if len(pool) < 2:
+        for reserva in (2, 1):
+            if reserva not in pool:
+                pool.append(reserva)
+    # O 1º sintoma do pool aparece em mais da metade dos registros.
+    padrao = [(0, 1), (0, 2), (0, 1), (0, 3),
+              (1, 2), (0, 2), (0, 1), (0, 3)]
+    pares = []
+    for a, b in padrao[:quantidade]:
+        a %= len(pool)
+        b %= len(pool)
+        if a == b:
+            b = (b + 1) % len(pool)
+        pares.append((pool[a], pool[b]))
+    return pares
 
 DIAS_SEMANA_PT = [
     "segunda", "terça", "quarta", "quinta", "sexta", "sabado", "domingo",
@@ -664,18 +717,22 @@ class Seed:
         return mapa
 
     def popular_diario(self, usuario_id, gestante_id, semanas,
-                       mapa_sintomas, quantidade=14):
+                       mapa_sintomas, quantidade=14, indice_volume=None):
         """Diário no formato que existir: migration (id_usuario) ou demo.
 
         ``quantidade`` é o número de registros do diário (padrão 14,
         como a Ana); as gestantes novas do volume de 88 usam 8, com
-        os 8 primeiros pares de PARES_SINTOMAS_DIARIO — o ranking
-        continua o mesmo (Náuseas no topo).
+        pares variados por gestante (ver _pares_diario_volume) — o
+        ranking continua com Náuseas no topo, mas nem todas têm todos
+        os sintomas. ``indice_volume`` é o índice da gestante no
+        volume (0 a 82); sem ele, valem os pares de
+        PARES_SINTOMAS_DIARIO (as 5 nomeadas).
         """
         if self.tem("diario_gestacional", "id_usuario", "data_registro",
                     "horas_sono"):
             self._popular_diario_migration(
-                usuario_id, semanas, mapa_sintomas, quantidade
+                usuario_id, semanas, mapa_sintomas, quantidade,
+                indice_volume,
             )
         elif self.tem("diario_gestacional", "id_gestante", "data_registro"):
             self._popular_diario_demo(gestante_id, semanas, quantidade)
@@ -687,11 +744,15 @@ class Seed:
             )
 
     def _popular_diario_migration(self, usuario_id, semanas,
-                                  mapa_sintomas, quantidade=14):
+                                  mapa_sintomas, quantidade=14,
+                                  indice_volume=None):
         humores = ["Bem", "Tranquila", "Cansada", "Ansiosa"]
         disposicoes = ["Disposta", "Animada", "Cansada"]
         nomes_sintomas = [nome for nome, _ in SINTOMAS]
-        pares = PARES_SINTOMAS_DIARIO[:quantidade]
+        if indice_volume is None:
+            pares = PARES_SINTOMAS_DIARIO[:quantidade]
+        else:
+            pares = _pares_diario_volume(indice_volume, quantidade)
         for i, par in enumerate(pares):
             dias_atras = (len(pares) - 1 - i) * 4
             data = self.hoje - timedelta(days=dias_atras)
@@ -1667,13 +1728,14 @@ class Seed:
             # rápido; o resto segue o mesmo volume das outras 4. Todas
             # vinculadas à Dra. Mariana por consulta (vínculo criado
             # em popular_consultas, como nas demais).
-            for g in GESTANTES_NOVAS:
+            for indice, g in enumerate(GESTANTES_NOVAS):
                 uid = self.garantir_usuario(g, "gestante")
                 gestacao = self.garantir_gestacao(uid, g["semanas"])
                 self.popular_sinais_vitais(uid, g["semanas"], 3)
                 self.popular_diario(
                     uid, gestantes_ids.get(g["nome"]),
-                    g["semanas"], mapa_sintomas, quantidade=8
+                    g["semanas"], mapa_sintomas, quantidade=8,
+                    indice_volume=indice,
                 )
                 self.popular_tarefas(uid)
                 self.popular_consultas(

@@ -324,7 +324,7 @@ def test_screens_and_ui_components_initialize_and_destroy(monkeypatch):
         assert tela_gestante.sidebar.buttons["inicio"].cget("text") == "Início"
         assert tela_gestante.sidebar.nome_label.cget("text") == "Ana Souza"
         assert tela_gestante.sidebar.perfil_label.cget("text") == "Gestante"
-        assert tela_gestante.sidebar.cget("width") == 270
+        assert tela_gestante.sidebar.cget("width") == 300
         assert "Histórico de pressão arterial" in textos_inicio
         assert any("Frequência cardíaca" in texto for texto in textos_inicio)
         assert any("Pressão arterial" in texto for texto in textos_inicio)
@@ -643,8 +643,11 @@ def test_professional_dashboard_reports_mysql_failure_without_sqlite(monkeypatch
             del profissional_id
             raise DatabaseConnectionError("conexão indisponível")
 
+    # O dashboard profissional usa RepositorioEngajamento (que herda de
+    # RepositorioClinico); o nome RepositorioClinico não existe mais
+    # neste módulo, então o mock vai no nome importado de verdade.
     monkeypatch.setattr(
-        "dashboard_profissional.RepositorioClinico",
+        "dashboard_profissional.RepositorioEngajamento",
         RepositorioIndisponivel,
     )
     janela = App()

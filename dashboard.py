@@ -1,6 +1,6 @@
 import logging
 import tkinter as tk
-from datetime import date, datetime
+from datetime import date, datetime, time, timedelta
 from tkinter import messagebox
 
 import customtkinter as ctk
@@ -294,7 +294,6 @@ class TelaDashboard:
             self.consultas = self.repositorio.listar_consultas_gestante(
                 usuario_id
             )
-            self.vacinas = self.repositorio.listar_vacinas_gestante(usuario_id)
             self.erro_dados = None
         except (DatabaseConnectionError, mysql.connector.Error) as erro:
             self.logger.error(
@@ -312,6 +311,23 @@ class TelaDashboard:
             self.registros_clinicos = []
             self.consultas = []
             self.vacinas = []
+        # Vacinas num try separado: se a tabela
+        # dados_gestacao_has_vacinas não existir no banco (erro 1146),
+        # só a lista de vacinas fica vazia — gestação, sinais vitais e
+        # consultas continuam aparecendo no Início.
+        if self.erro_dados is None:
+            try:
+                self.vacinas = self.repositorio.listar_vacinas_gestante(
+                    usuario_id
+                )
+            except (DatabaseConnectionError, mysql.connector.Error) as erro:
+                self.logger.error(
+                    "Falha ao carregar vacinas da gestante (tabela pode não "
+                    "existir): tipo=%s mysql_errno=%s",
+                    type(erro).__name__,
+                    getattr(erro, "errno", None),
+                )
+                self.vacinas = []
         self.carregar_dados_engajamento(usuario_id)
 
     def carregar_dados_engajamento(self, usuario_id=None):
@@ -599,7 +615,7 @@ class TelaDashboard:
                 (
                     f'{self.formatar_data(proxima_consulta["data_consulta"])}'
                     + (
-                        f' às {proxima_consulta["horario"]}'
+                        f' às {self.formatar_horario(proxima_consulta["horario"])}'
                         if proxima_consulta.get("horario")
                         else ""
                     )
@@ -706,6 +722,28 @@ class TelaDashboard:
         """Recarrega os dados reais do MySQL e redesenha a tela atual."""
         self.carregar_dados_clinicos()
         self.mudar_aba("inicio")
+
+    @staticmethod
+    def formatar_horario(horario):
+        """Horário no formato HH:MM, sem os segundos.
+
+        O MySQL devolve a coluna TIME como timedelta ("10:30:00"); sem
+        cortar, o Início mostra "às 10:30:00".
+        """
+        if horario is None or horario == "":
+            return ""
+        if isinstance(horario, timedelta):
+            total_segundos = int(horario.total_seconds())
+            return f"{total_segundos // 3600:02d}:{(total_segundos % 3600) // 60:02d}"
+        if isinstance(horario, time):
+            return horario.strftime("%H:%M")
+        if isinstance(horario, datetime):
+            return horario.strftime("%H:%M")
+        texto = str(horario).strip()
+        partes = texto.split(":")
+        if len(partes) >= 2 and partes[0].isdigit() and partes[1].isdigit():
+            return f"{int(partes[0]):02d}:{int(partes[1]):02d}"
+        return texto
 
     @staticmethod
     def formatar_data(data_iso):
@@ -961,7 +999,7 @@ class TelaDashboard:
             (
                 f'{self.formatar_data(item.get("data_consulta"))}'
                 + (
-                    f' às {item["horario"]}'
+                    f' às {self.formatar_horario(item["horario"])}'
                     if item.get("horario")
                     else ""
                 )
@@ -1866,6 +1904,16 @@ class TelaDashboard:
             grafico_evolucao_semanal_sono(registros),
             grafico_sintomas_mais_frequentes(registros),
         ):
+            # A figura nasce com 8 pol. de largura; numa janela de 1024 px
+            # o conteúdo tem ~600 px e o canvas passava da borda do card,
+            # cortando o "14" dos sintomas e o "Dor nas costas" à esquerda.
+            # Encolhe para caber e refaz o layout, para os rótulos
+            # continuarem dentro da figura na largura nova.
+            largura_disponivel = self.largura_conteudo(70)
+            largura_pol = min(8.0, max(4.0, largura_disponivel / 100.0))
+            altura_pol = figura.get_size_inches()[1]
+            figura.set_size_inches(largura_pol, altura_pol)
+            figura.tight_layout()
             card = ctk.CTkFrame(
                 lista,
                 fg_color=self.CORES["superficie"],

@@ -196,6 +196,28 @@ def _resumo_semanal_categoria(dados: pd.DataFrame, coluna: str) -> pd.Series:
     return trabalho.groupby("_semana_analise", sort=True)[coluna].agg(moda).rename(coluna)
 
 
+def _ticks_inteiros(limite, max_ticks=6):
+    """Ticks inteiros de 0 até ``limite`` (nunca além dele).
+
+    O localizador padrão do matplotlib escolhe ticks além do limite do
+    eixo (ex.: 14 com xlim 13,05; 9.0 com ylim 8,52) e o rótulo é
+    desenhado fora da figura, cortado na borda. Com ticks explícitos
+    dentro do limite, o rótulo do extremo sempre cabe.
+    """
+    try:
+        limite = float(limite)
+    except (TypeError, ValueError):
+        return [0]
+    if limite <= 0:
+        return [0]
+    passo = 1
+    for candidato in (1, 2, 5, 10, 20, 50, 100, 200, 500, 1000):
+        passo = candidato
+        if limite / passo <= max_ticks:
+            break
+    return list(range(0, int(limite) + 1, passo))
+
+
 def _separar_sintomas(valor: Any) -> list[str]:
     if valor is None or (not isinstance(valor, (list, tuple, set)) and pd.isna(valor)):
         return []
@@ -261,26 +283,35 @@ def gerar_insights_textuais(
     sintomas = metricas.get("frequencia_sintomas", pd.Series(dtype="int64"))
 
     if isinstance(sono, pd.Series) and not sono.empty:
-        ultimas = sono.dropna().tail(2)
-        if not ultimas.empty and float(ultimas.iloc[-1]) < limite_sono_horas:
-            insights.append(
-                "A média recente de sono ficou abaixo de "
-                f"{limite_sono_horas:g} horas. Se isso preocupa você, converse "
-                "com sua equipe de pré-natal."
-            )
-        # Tendência geral: compara a primeira com a última média semanal,
-        # não só as duas últimas — comparar só o fim distorcia o texto
-        # quando o gráfico sobe no geral e só cai na última semana.
         serie_sono = sono.dropna()
+        # Um texto só e coerente sobre o sono, em vez de dois lado a lado
+        # que soavam contraditórios ("média recente abaixo de 7 horas" e
+        # "a média aumentou"). A tendência geral compara a primeira com
+        # a última média semanal; se a média recente está abaixo de 7
+        # horas, isso entra no mesmo texto, como ressalva.
+        mensagem_sono = None
+        if not serie_sono.empty and float(serie_sono.iloc[-1]) < limite_sono_horas:
+            mensagem_sono = (
+                "A média recente de sono ficou abaixo de "
+                f"{limite_sono_horas:g} horas."
+            )
         if len(serie_sono) >= 2:
             primeira = float(serie_sono.iloc[0])
             ultima = float(serie_sono.iloc[-1])
             if ultima < primeira:
-                mensagem = "A média de sono diminuiu entre as semanas analisadas."
+                tendencia = "A média de sono diminuiu entre as semanas analisadas."
             elif ultima > primeira:
-                mensagem = "A média de sono aumentou entre as semanas analisadas."
+                tendencia = "A média de sono aumentou entre as semanas analisadas."
             else:
-                mensagem = "A média de sono ficou estável entre as semanas analisadas."
+                tendencia = "A média de sono ficou estável entre as semanas analisadas."
+            if mensagem_sono is None:
+                mensagem_sono = tendencia
+            elif ultima > primeira:
+                # Subiu no geral mas a semana recente caiu: a ressalva
+                # precisa do "mesmo assim" para não soar contraditória.
+                mensagem_sono = f"{tendencia} Mesmo assim, {mensagem_sono[0].lower()}{mensagem_sono[1:]}"
+            else:
+                mensagem_sono = f"{tendencia} {mensagem_sono}"
             if (
                 isinstance(evolucao, pd.DataFrame)
                 and "disposicao" in evolucao.columns
@@ -288,11 +319,16 @@ def gerar_insights_textuais(
             ):
                 disposicao = pd.to_numeric(evolucao["disposicao"], errors="coerce").dropna().tail(2)
                 if len(disposicao) == 2 and disposicao.iloc[-1] < limite_baixa_disposicao:
-                    mensagem += (
+                    mensagem_sono += (
                         " Também há um registro recente de disposição mais baixa; "
                         "isso é apenas uma associação temporal, não indica causa."
                     )
-            insights.append(mensagem + " Observe como se sente e, se necessário, converse com sua equipe.")
+            insights.append(mensagem_sono + " Observe como se sente e, se necessário, converse com sua equipe.")
+        elif mensagem_sono is not None:
+            insights.append(
+                mensagem_sono + " Se isso preocupa você, converse "
+                "com sua equipe de pré-natal."
+            )
 
     if isinstance(sintomas, pd.Series) and not sintomas.empty:
         recorrentes = sintomas[sintomas >= minimo_repeticoes_sintoma].sort_values(ascending=False)
@@ -357,6 +393,13 @@ def grafico_evolucao_semanal_sono(registros: Any) -> Figure:
         eixo.set_xlabel("Semana gestacional")
         eixo.set_ylabel("Média de horas")
     padronizar_eixo(eixo, "Evolução semanal do sono")
+    if not sono.empty:
+        # Limites "redondos" com folga: o localizador padrão escolhia o
+        # tick 9.0 acima do topo do eixo e o rótulo cortava na borda.
+        topo = int(float(sono.values.max())) + 2
+        base = max(0, int(float(sono.values.min())) - 1)
+        eixo.set_ylim(base, topo)
+        eixo.set_yticks(_ticks_inteiros(topo))
     figura.tight_layout()
     return figura
 
@@ -387,6 +430,11 @@ def grafico_sintomas_mais_frequentes(registros: Any, limite: int = 8) -> Figure:
                 rotulo += f" • {round(100 * int(valor) / total_registros)}%"
             eixo.text(int(valor) + 0.1, i, rotulo, va="center", fontsize=13)
         eixo.set_xlim(0, max(ordenados.values) * 1.45 if len(ordenados) else 1)
+        # Ticks inteiros dentro do limite: o localizador padrão escolhia
+        # o 14 com xlim 13,05 e o rótulo cortava à direita.
+        eixo.set_xticks(
+            _ticks_inteiros(max(ordenados.values) * 1.45 if len(ordenados) else 1)
+        )
     padronizar_eixo(eixo, "Sintomas mais registrados")
     figura.tight_layout()
     return figura
