@@ -1045,7 +1045,9 @@ class TelaIndicadoresAnalises(_BaseTelaNova):
         self.grafico(card, fig, fb_cons + " " + fb_alert)
         card = self.card("Resumo")
         if dados is not None:
-            self.linha(card, f"{dados['total_gestantes']} gestantes em "
+            n_gest = dados['total_gestantes']
+            self.linha(card, f"{n_gest} gestante"
+                             f"{'s' if n_gest != 1 else ''} em "
                              "acompanhamento.", negrito=True, tamanho=18)
             if dados.get("alto_risco") is not None:
                 self.linha(card, f"{dados['alto_risco']} em alto risco.",
@@ -1054,24 +1056,39 @@ class TelaIndicadoresAnalises(_BaseTelaNova):
                 self.linha(card, "Risco não registrado no banco para "
                                  "essas pacientes.", tamanho=18)
             if dados.get("consultas_total"):
-                self.linha(card, f"{dados['consultas_total']} consultas "
-                                 "registradas.", tamanho=18)
+                n_cons = dados['consultas_total']
+                self.linha(card, f"{n_cons} consulta"
+                                 f"{'s' if n_cons != 1 else ''} "
+                                 f"registrada{'s' if n_cons != 1 else ''}.",
+                           tamanho=18)
             if dados.get("alertas_total"):
-                self.linha(card, f"{dados['alertas_total']} alertas "
-                                 "registrados.", tamanho=18)
+                n_al = dados['alertas_total']
+                self.linha(card, f"{n_al} alerta"
+                                 f"{'s' if n_al != 1 else ''} "
+                                 f"registrado{'s' if n_al != 1 else ''}.",
+                           tamanho=18)
             if dados.get("bebes") is not None:
-                self.linha(card, f"{dados['bebes']} bebês em acompanhamento "
-                                 f"pós-parto, "
-                                 f"{dados.get('alertas_neo_ativos') or 0} "
-                                 "alertas ativos.", tamanho=18)
+                n_bebes = dados['bebes']
+                n_neo = dados.get('alertas_neo_ativos') or 0
+                if n_neo == 0:
+                    neo_txt = "sem alertas neonatais ativos"
+                elif n_neo == 1:
+                    neo_txt = "1 alerta neonatal ativo"
+                else:
+                    neo_txt = f"{n_neo} alertas neonatais ativos"
+                self.linha(card, f"{n_bebes} bebê"
+                                 f"{'s' if n_bebes != 1 else ''} em "
+                                 f"acompanhamento pós-parto, {neo_txt}.",
+                           tamanho=18)
             else:
                 self.linha(card, "1 bebê em acompanhamento pós-parto, "
-                                 "nenhum alerta ativo.", tamanho=18)
+                                 "sem alertas neonatais ativos.",
+                           tamanho=18)
         else:
             self.linha(card, "5 gestantes em acompanhamento, "
                              "1 em alto risco.", tamanho=18)
             self.linha(card, "1 bebê em acompanhamento pós-parto, "
-                             "nenhum alerta ativo.", tamanho=18)
+                             "sem alertas neonatais ativos.", tamanho=18)
         self.fonte()
 
     def _dados_indicadores(self):
